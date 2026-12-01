@@ -9,6 +9,9 @@ import math
 from typing import Literal, Optional
 
 DEPRECATED_KEYS = ["MaxNfAs", "SxRes", "SxOrd" "EScaleVar", "Qedref", "global_nx"]
+# Theories with QED > 0 whose alphaqed is the G_mu-scheme coupling instead of the running one.
+# They are exempt from the check on alphaqed, so that results obtained with them can still be loaded.
+THEORIES_BAD_QED = []
 
 log = logging.getLogger(__name__)
 
@@ -110,10 +113,14 @@ class TheoryCard:
         if self.QED > 0:
             # alphaqed is the starting value of the running of alpha_em, so it must not be
             # the fixed coupling of the G_mu scheme, alpha_Gmu = sqrt(2) GF MW^2 (1 - MW^2/MZ^2) / pi
-            alpha_gmu = math.sqrt(2) * self.GF * self.MW**2 * (1 - self.MW**2 / self.MZ**2) / math.pi
-            if abs(self.alphaqed / alpha_gmu - 1) < 0.02:
+            alpha_gmu = (
+                math.sqrt(2) * self.GF * self.MW**2 * (1 - self.MW**2 / self.MZ**2) / math.pi
+            )
+            # The two differ by about 3% at MZ, so agreement within 0.1% signals a card
+            # where alpha_Gmu was written in alphaqed
+            if abs(self.alphaqed / alpha_gmu - 1) < 0.001 and self.ID not in THEORIES_BAD_QED:
                 raise TheoryCardError(
-                    f"Theory: {self.ID}, error: alphaqed = 1/{1 / self.alphaqed:.2f} is within 2% "
+                    f"Theory: {self.ID}, error: alphaqed = 1/{1 / self.alphaqed:.2f} is within 0.1% "
                     f"of alpha_Gmu = 1/{1 / alpha_gmu:.2f} computed from GF, MW and MZ. "
                     "alphaqed must be the running MSbar coupling alpha_em(Qref)."
                 )

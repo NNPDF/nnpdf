@@ -33,5 +33,6 @@ coupling is fixed and derived from :code:`GF`, :code:`MW` and :code:`MZ`,
    \alpha_{G_\mu} = \frac{\sqrt{2}}{\pi} G_F M_W^2 \left(1 - \frac{M_W^2}{M_Z^2}\right) \simeq \frac{1}{132.1} \, .
 
 This coupling does not run, and it differs from the running coupling at :math:`M_Z` by about 3%.
-As a safeguard, a theory with :code:`QED > 0` whose :code:`alphaqed` is within 2% of
-:math:`\alpha_{G_\mu}` is rejected.
+As a safeguard, a theory with :code:`QED > 0` whose :code:`alphaqed` is within 0.1% of
+:math:`\alpha_{G_\mu}` is rejected, unless its ID is listed in :code:`THEORIES_BAD_QED`
+(in :code:`nnpdf_data/theory.py`), which is reserved for existing theories that must remain loadable.

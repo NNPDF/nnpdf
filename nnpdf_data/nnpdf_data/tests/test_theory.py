@@ -6,6 +6,7 @@ import math
 import pytest
 
 from nnpdf_data import THEORY_CARDS_PATH
+from nnpdf_data import theory as theory_module
 from nnpdf_data.theory import TheoryCard, TheoryCardError
 from nnpdf_data.theorydbutils import fetch_theory
 
@@ -36,7 +37,15 @@ def test_alpha_gmu_rejected():
     with pytest.raises(TheoryCardError):
         _card(alphaqed=alpha_gmu)
     with pytest.raises(TheoryCardError):
-        _card(alphaqed=alpha_gmu * 1.01)
+        _card(alphaqed=alpha_gmu * 1.0005)
+    # outside the 0.1% window the card is accepted
+    _card(alphaqed=alpha_gmu * 1.002)
+
+
+def test_alpha_gmu_allowed_for_exempt_theories(monkeypatch):
+    """Theories listed in THEORIES_BAD_QED are not checked"""
+    monkeypatch.setattr(theory_module, "THEORIES_BAD_QED", [THEORY_QED])
+    _card(alphaqed=_alpha_gmu(_card()))
 
 
 def test_alpha_gmu_allowed_without_qed():
