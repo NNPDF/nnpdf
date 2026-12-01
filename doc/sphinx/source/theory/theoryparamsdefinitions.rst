@@ -20,7 +20,7 @@ The parameter :code:`alphaqed` is the running QED coupling in the :math:`\overli
 photon PDF (FiatLux). For :math:`Q_{\rm ref} = M_Z` the value is
 :math:`\hat{\alpha}^{(5)}(M_Z)^{-1} = 127.930 \pm 0.008` (for :math:`\alpha_s(M_Z) = 0.1187`), from
 Section 10, "Electroweak Model and Constraints on New Physics", of the
-`Review of Particle Physics 2024 <https://pdg.lbl.gov/2024/reviews/rpp2024-rev-standard-model.pdf>`_.
+Review of Particle Physics 2024 :cite:p:`ParticleDataGroup:2024cfk`.
 The 2026 edition no longer quotes it, because its electroweak fit moved to codes that work in the
 on-shell scheme.
 
