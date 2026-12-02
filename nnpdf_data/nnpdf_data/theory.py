@@ -112,7 +112,7 @@ class TheoryCard:
 
         if self.QED > 0:
             # alphaqed is the starting value of the running of alpha_em, so it must not be
-            # the fixed coupling of the G_mu scheme, alpha_Gmu = sqrt(2) GF MW^2 (1 - MW^2/MZ^2) / pi
+            # the fixed coupling of the G_mu scheme
             alpha_gmu = (
                 math.sqrt(2) * self.GF * self.MW**2 * (1 - self.MW**2 / self.MZ**2) / math.pi
             )
