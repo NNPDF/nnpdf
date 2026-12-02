@@ -43,8 +43,8 @@ def test_alpha_gmu_rejected():
 
 
 def test_alpha_gmu_allowed_for_exempt_theories(monkeypatch):
-    """Theories listed in THEORIES_BAD_QED are not checked"""
-    monkeypatch.setattr(theory_module, "THEORIES_BAD_QED", [THEORY_QED])
+    """Theories listed in THEORIES_SKIP_QED_CHECK are not checked"""
+    monkeypatch.setattr(theory_module, "THEORIES_SKIP_QED_CHECK", [THEORY_QED])
     _card(alphaqed=_alpha_gmu(_card()))
 
 
