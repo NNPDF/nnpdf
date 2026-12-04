@@ -41,5 +41,5 @@ mb: 4.92
 mc: 1.51
 mt: 170.0
 n3lo_ad_variation: [0, 0, 0, 0, 0, 0, 0]
-n3lo_cf_variation: 0
+n3lo_cf_variation: [0, 0, 0, 0]
 use_fhmruvv: true
