@@ -116,13 +116,21 @@ Positivity
 {@plot_dataspecs_positivity@}
 {@endwith@}
 
-Dataset differences, cuts, variants
------------------------------------
+Dataset differences, cuts, variants, k-factors
+----------------------------------------------
 {@print_dataset_differences@}
+
 ### Differences in cuts
+
 {@print_different_cuts@}
+
 ### Variant differences
+
 {@print_different_variants@}
+
+### K-factor differences
+
+{@print_different_cfacs@}
 
 Code versions
 -------------
