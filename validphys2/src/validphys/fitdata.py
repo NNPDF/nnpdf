@@ -429,16 +429,14 @@ def print_different_cuts(fits, test_for_same_cuts):
 
 
 def _dataset_inputs_by_name(fit):
-    """Return a mapping ``{dataset name: (variant, cfacs)}`` for every
+    """Return a mapp ``{dataset name: (variant, cfacs)}`` for every
     ``dataset_input`` of ``fit``.
 
-    The name and the variant are resolved exactly as
-    :py:meth:`validphys.config.Config.parse_dataset_input` does, so the keys are
-    the new-format dataset names and therefore the same ones used by
-    :py:func:`match_datasets_by_name`, regardless of whether the fit runcard was
+    The keys are the new-format dataset names and therefore the same ones used by
+    match_datasets_by_name, regardless of whether the fit runcard was
     written with legacy names.
 
-    The cfactors (k-factors) are returned as a sorted tuple, since the order in
+    The cfactors are returned as a sorted tuple, since the order in
     which they are listed in the runcard is irrelevant.
     """
     res = {}
@@ -471,7 +469,7 @@ def test_for_same_variants(fits, match_datasets_by_name):
 @_assert_two_fits
 def test_for_same_cfacs(fits, match_datasets_by_name):
     """Given two fits, return a dictionary where keys are names of datasets to
-    which a different set of cfactors (k-factors) is applied and values are
+    which a different set of cfactors is applied. Values are
     tuples (cfac_1, cfac_2) where cfac_i is the tuple of cfactors used in fit i.
 
     Only datasets included in both fits are considered, and they are sorted by
@@ -494,12 +492,12 @@ def print_different_variants(fits, test_for_same_variants):
 
     One row per dataset whose variant differs between the two fits, with one
     column per fit. This is a ``@table`` action, so a dataframe is returned in
-    all cases: when every dataset common to the two fits uses the same variant
+    all cases. When every dataset in the intersection of the fits uses the same variant
     the dataframe is empty (only the two fit names as column headers).
 
     Note that only the ``variant`` key is compared here. Two fits that differ
-    only in the ``cfac`` (k-factors) applied to a dataset use the same variants,
-    and so produce an empty table; see :py:func:`print_different_cfacs`.
+    only in the ``cfac`` applied to a dataset use the same variants,
+    and so produce an empty table.
     """
     columns = [str(fit) for fit in fits]
     if not test_for_same_variants:
@@ -508,20 +506,14 @@ def print_different_variants(fits, test_for_same_variants):
 
 
 def _format_cfacs(cfacs):
-    """Human readable representation of a tuple of cfactor names"""
+    """Format a tuple of cfactor names"""
     return ", ".join(cfacs) if cfacs else "none"
 
 
 @table
 def print_different_cfacs(fits, test_for_same_cfacs):
     """Print a summary of the datasets that are included in both fits but have
-    different cfactors (k-factors) applied.
-
-    One row per dataset whose cfactors differ between the two fits, with one
-    column per fit. This is a ``@table`` action, so a dataframe is returned in
-    all cases: when every dataset common to the two fits gets the same cfactors
-    the dataframe is empty (only the two fit names as column headers).
-    """
+    different cfactors applied."""
     columns = [str(fit) for fit in fits]
     if not test_for_same_cfacs:
         return pd.DataFrame(columns=columns)
