@@ -123,7 +123,7 @@ Dataset differences, cuts, variants, k-factors
 ### Differences in cuts
 {@print_different_cuts@}
 
-### Variant differences
+### Variants that are different
 {@print_different_variants@}
 
 ### K-factor differences

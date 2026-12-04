@@ -407,7 +407,7 @@ def print_different_cuts(fits, test_for_same_cuts):
     first_fit, second_fit = fits
     if test_for_same_cuts:
         res.write(
-            "The following datasets are both included but have different kinematical cuts:\n\n"
+            "The following datasets are both included but have different kinematic cuts:\n\n"
         )
         for first, second in test_for_same_cuts:
             info = get_info(first.commondata)
@@ -423,7 +423,7 @@ def print_different_cuts(fits, test_for_same_cuts):
             )
         res.write('\n')
     else:
-        res.write("Datasets included in both fits have the same kinematical cuts.\n\n")
+        res.write("Datasets included in both fits have the same kinematic cuts.\n\n")
 
     return res.getvalue()
 
