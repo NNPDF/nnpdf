@@ -1,11 +1,14 @@
 from dataclasses import dataclass
 from os import PathLike
 from pathlib import Path
+from copy import deepcopy
 
 import pandas as pd
 
 from nnpdf_data.filter_utils.hera_utils import commondata  # , covmat_is_close
 
+M2W = 80.385**2
+GF = 1.6638e-5
 
 @dataclass
 class hera_commondata(commondata):
@@ -18,6 +21,11 @@ class hera_commondata(commondata):
         self.central_values = df["Sigma"].to_numpy()
         self.kinematics = df[["x", "Q2", "y"]].to_numpy()
         self.kinematic_quantities = ["x", "Q2", "y"]
+
+        rescaled_central_values = deepcopy(self.central_values)
+        for i, k in enumerate(self.kinematics):
+            rescaled_central_values[i] *= (GF / (1.0 + k[1]/M2W))**2
+        self.central_values = rescaled_central_values
 
         # Statistical uncertainties.
         statistical_uncertainties = df["stat"].to_numpy(copy=True)
