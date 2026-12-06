@@ -112,7 +112,8 @@ class PDF(TupleComp):
     @property
     def is_polarized(self):
         """Returns ``True`` if the PDF has a boundary condition associated to it.
-        At the moment LHAPDF provides no mechanism to know whether a PDF is polarized."""
+        At the moment LHAPDF provides no mechanism to know whether a PDF is polarized.
+        """
         return self.unpolarized_bc is not None
 
     @label.setter
@@ -579,7 +580,10 @@ class FKTableSpec(TupleComp):
     @functools.lru_cache
     def load_with_cuts(self, cuts):
         """Load the fktable and apply cuts immediately. Returns a FKTableData"""
-        return load_fktable(self).with_cuts(cuts)
+        # Bypass the cache of ``load_fktable``: the result is cached here already, and caching
+        # also the table before the cuts kept a second copy of every fktable alive for the
+        # whole process.
+        return load_fktable.__wrapped__(self).with_cuts(cuts)
 
 
 class LagrangeSetSpec(DataSetSpec):

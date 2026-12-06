@@ -17,7 +17,13 @@ import logging
 import numpy as np
 
 from n3fit import model_gen
-from n3fit.backends import NN_LAYER_ALL_REPLICAS, MetaModel, callbacks, clear_backend_state
+from n3fit.backends import (
+    NN_LAYER_ALL_REPLICAS,
+    MetaModel,
+    callbacks,
+    clear_backend_state,
+    clear_fold_state,
+)
 from n3fit.backends import operations as op
 from n3fit.hyper_optimization.hyper_scan import HYPEROPT_STATUSES
 import n3fit.hyper_optimization.penalties
@@ -492,6 +498,23 @@ class ModelTrainer:
 
         return models
 
+    def _release_fold_graph(self, xinput):
+        """
+        Detach the layers that are shared between folds from the graph of the previous fold.
+        """
+        shared_ops = [xinput.split]
+        for dictionary in [self.training, self.validation, self.experimental]:
+            for wrapper in dictionary["output"]:
+                shared_ops += wrapper.observables
+                shared_ops += [wrapper.trvl_mask_layer, wrapper.rotation]
+
+        for operation in shared_ops:
+            if operation is not None:
+                # list.clear: these are Keras TrackedLists, but nodes are not tracked
+                list.clear(operation._inbound_nodes)
+                list.clear(operation._outbound_nodes)
+        list.clear(xinput.input._keras_history.operation._outbound_nodes)
+
     def _reset_observables(self):
         """
         Resets the 'output' and 'losses' entries of all 3 dictionaries:
@@ -919,9 +942,9 @@ class ModelTrainer:
         l_valid = []
         l_exper = []
         l_hyper = []
-        # And lists to save hyperopt utilities
-        pdfs_per_fold = []
-        exp_models = []
+        # Only per-fold numbers are kept: storing each fold's models (as the unused
+        # `pdfs_per_fold`/`exp_models` lists did) keeps their weights, optimizer state and
+        # compiled functions alive in GPU and host memory until the trial ends.
         # Hyperopt metrics evaluated over training/validation exp data
         trvl_chi2_per_fold = []
         trvl_phi2_per_fold = []
@@ -980,6 +1003,8 @@ class ModelTrainer:
         for k, partition in enumerate(self.kpartitions):
 
             if k > 0:
+                self._release_fold_graph(xinput)
+                clear_fold_state()
                 # When hyperoptimizing every patition takes the exact same model,
                 # only the seed needs to be updated,.
                 # Generate random integers for each k-fold from the input `nnseeds`
@@ -1122,11 +1147,13 @@ class ModelTrainer:
                 trvl_chi2exp_per_fold.append(hyper_metrics.chi2exp)
                 trvl_phi2_per_fold.append(hyper_metrics.phi2)
                 trvl_logp_per_fold.append(hyper_metrics.logp)
-                pdfs_per_fold.append(pdf_model)
-                exp_models.append(models["experimental"])
 
                 if report_fn is not None:
                     report_fn(fold_idx=k, hyper_loss=hyper_loss)
+
+                # Drop this fold's models now, rather than when the next fold replaces them,
+                # so that two folds are never in memory at the same time
+                del (models, pdf_model, validation_model, stopping_object, vplike_pdf, penalties)
 
                 if hyper_loss > self.hyper_threshold:
                     log.info(
@@ -1146,6 +1173,10 @@ class ModelTrainer:
             # endfor
 
         if self.mode_hyperopt:
+            # The observables outlive the trial (e.g. the next trial in the same process)
+            self._release_fold_graph(xinput)
+            clear_fold_state()
+
             # turn losses into arrays
             l_hyper = np.array(l_hyper)
             l_valid = np.array(l_valid)

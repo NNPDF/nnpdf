@@ -39,8 +39,19 @@ class LossInvcovmat(MetaLayer):
     True
     """
 
-    def __init__(self, invcovmat, y_true, mask=None, covmat=None, **kwargs):
-        self._invcovmat = op.numpy_to_tensor(invcovmat)
+    def __init__(self, invcovmat, y_true, mask=None, covmat=None, diagonal=False, **kwargs):
+        # Training/validation losses get one inverse covmat per replica, stacked as
+        # (replicas, n, n). In the diagonal basis these are diagonal, and validphys
+        # already gives only the diagonals, stacked as (replicas, n) (``diagonal=True``).
+        invcovmat = np.asarray(invcovmat)
+        if not diagonal and invcovmat.ndim == 3:
+            diagonal = np.count_nonzero(invcovmat) == np.count_nonzero(
+                np.diagonal(invcovmat, axis1=1, axis2=2)
+            )
+            if diagonal:
+                invcovmat = np.diagonal(invcovmat, axis1=1, axis2=2).copy()
+        self._diagonal = diagonal
+        self._invcovmat = invcovmat
         self._covmat = covmat
         self._y_true = op.numpy_to_tensor(y_true)
         self._ndata = y_true.shape[-1]
@@ -54,8 +65,11 @@ class LossInvcovmat(MetaLayer):
     def build(self, input_shape):
         """Transform the inverse covmat and the mask into
         weights of the layers"""
-        init = MetaLayer.init_constant(self._invcovmat)
-        self.kernel = self.builder_helper("invcovmat", self._invcovmat.shape, init, trainable=False)
+        invcovmat = self._invcovmat
+        if invcovmat.ndim == 1:
+            invcovmat = np.diag(invcovmat)
+        init = MetaLayer.init_constant(invcovmat)
+        self.kernel = self.builder_helper("invcovmat", invcovmat.shape, init, trainable=False)
         mask_shape = (1, 1, self._ndata)
         if self._mask is None:
             init_mask = MetaLayer.init_constant(np.ones(mask_shape))
@@ -68,7 +82,12 @@ class LossInvcovmat(MetaLayer):
         Note, however, that the _covmat attribute of the layer will
         still refer to the original data covmat
         """
-        new_covmat = np.linalg.inv(self._covmat + covmat)
+        if self._diagonal:
+            raise ValueError("A non-diagonal covmat cannot be added to a diagonal loss")
+        old_covmat = self._covmat
+        if np.ndim(old_covmat) == 1:  # only the diagonal (diagonal basis)
+            old_covmat = np.diag(old_covmat)
+        new_covmat = np.linalg.inv(old_covmat + covmat)
         self.kernel.assign(new_covmat)
 
     def update_mask(self, new_mask):
@@ -80,6 +99,9 @@ class LossInvcovmat(MetaLayer):
         # TODO: most of the time this is a y * I multiplication and can be skipped
         # benchmark how much time (if any) is lost in this in actual fits for the benefit of faster kfolds
         obs_diff = op.op_multiply([obs_diff_raw, self.mask])
+
+        if self._diagonal:
+            return op.einsum("bri, ri, bri -> r", obs_diff, self.kernel, obs_diff)
 
         # The experimental loss doesn't depend on replicas, so it doesn't have a replica axis and
         # must be treated separately
@@ -138,7 +160,7 @@ class LossPositivity(LossLagrange):
 
         f(x) = x if x > 0
         f(x) = alpha * (e^{x} - 1) if x < 0
-        
+
     This is done to avoid a big discontinuity in the derivative at 0 when
     the lagrange multiplier is very big.
     In practice this function can produce results in the range (-alpha, inf)

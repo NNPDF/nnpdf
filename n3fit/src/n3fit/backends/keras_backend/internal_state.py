@@ -2,6 +2,7 @@
 Library of functions that modify the internal state of Keras/Tensorflow
 """
 
+import gc
 import os
 
 import psutil
@@ -78,7 +79,8 @@ elif K.backend() == "tensorflow":
 
     def _internal_backend_clear():  # noqa: F811 (override of the top-level no-op default)
         """TensorFlow saves the gradient of the custom models we create as custom gradients.
-        These are not followed by keras and are thus not cleared during the clear_backend call."""
+        These are not followed by keras and are thus not cleared during the clear_backend call.
+        """
         try:
             registry = ops.gradient_registry._registry
             for name in tuple(registry):  # so python don't complain about the waning dictionary
@@ -166,6 +168,14 @@ def clear_backend_state():
     _internal_backend_clear()
     # and finally Keras
     K.clear_session()
+
+
+def clear_fold_state():
+    """
+    Releases what the previous k-fold of a hyperopt trial left in the backend.
+    """
+    _internal_backend_clear()
+    gc.collect()
 
 
 def set_initial_state(debug=False, external_seed=None, max_cores=None, double_precision=False):
