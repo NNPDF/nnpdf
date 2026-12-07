@@ -329,7 +329,8 @@ class CoreConfig(configparser.Config):
 
     def produce_pc_fit_context(self, fit, fitcontextwithcuts, fitpdf):
         """Fit inputs and prior settings for power-correction posterior actions."""
-        settings = fit.as_input().get("theorycovmatconfig", {})
+        fit_input = fit.as_input()
+        settings = fit_input.get("theorycovmatconfig", {})
         if settings.get("point_prescriptions", []).count("power corrections") != 1:
             raise ConfigError(
                 "PC posterior analysis requires one 'power corrections' prescription."
@@ -353,6 +354,9 @@ class CoreConfig(configparser.Config):
                 or np.any(widths < 0)
             ):
                 raise ConfigError(f"Invalid PC nodes or prior widths for {name}.")
+        t0pdfset = fit_input.get("datacuts", {}).get("t0pdfset")
+        if t0pdfset is None:
+            raise ConfigError("PC posterior analysis requires the fit's datacuts.t0pdfset.")
         return {
             **fitcontextwithcuts,
             **fitpdf,
@@ -363,7 +367,8 @@ class CoreConfig(configparser.Config):
                 "pc_excluded_datasets", settings.get("pc_excluded_exps", [])
             ),
             "metadata_group": "nnpdf31_process",
-            "use_t0": False,
+            "use_t0": True,
+            "t0pdfset": self.parse_t0pdfset(t0pdfset),
             "use_pdferr": False,
             "use_thcovmat_if_present": False,
         }

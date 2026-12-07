@@ -215,9 +215,10 @@ Posterior analysis after fitting
 The posterior extraction is available directly in ``validphys``. It requires a
 completed, postprocessed Monte Carlo PDF fit with ``"power corrections"`` in
 ``theorycovmatconfig.point_prescriptions`` and
-``use_thcovmat_in_fitting: true``. Run the fit with ``savepseudodata: true`` and
-retain its saved pseudodata and ``tables`` directory. The prior PDF specified by
-``theorycovmatconfig.pdf`` must also be available.
+``use_thcovmat_in_fitting: true``. Retain the fit's ``tables`` directory.
+The PDFs specified by ``theorycovmatconfig.pdf`` and ``datacuts.t0pdfset`` must
+also be available. The extraction conditions on experimental central values;
+saved pseudodata are not required.
 
 Create a runcard such as
 ``validphys2/examples/higher_twist_posterior.yaml``, replacing the fit name:
@@ -242,9 +243,10 @@ Then run:
     validphys posterior.yaml -o posterior
 
 ``pc_fit_context`` supplies the fit's dataset inputs, theory, cuts, fitted PDF,
-prior PDF and PC settings. There is no need to copy these settings into the
-analysis runcard. The fitted PDF supplies the replica predictions; the prior
-PDF supplies the shifts used to construct the original theory covariance.
+prior PDF, :math:`t_0` PDF and PC settings. There is no need to copy these
+settings into the analysis runcard. The fitted PDF supplies the replica
+predictions; the prior PDF supplies the shifts used to construct the original
+theory covariance.
 The process selection uses ``nnpdf31_process`` names, as in the prior
 construction. The older ``pc_excluded_exps`` spelling is also read when
 ``pc_excluded_datasets`` is absent.
@@ -262,30 +264,33 @@ corresponding shift of node parameter :math:`\alpha`. Define
     \qquad K = C + S.
 
 Here :math:`C` contains the experimental covariance and all non-PC theory
-contributions saved with the fit. The experimental part uses data-normalised
-multiplicative uncertainties
-(``use_t0: false``). It is built by experiment before reordering by process,
+contributions saved with the fit. The experimental part uses the :math:`t_0`
+prescription for multiplicative uncertainties (``use_t0: true``), with the PDF
+from the fit's ``datacuts.t0pdfset``. The :math:`t_0` PDF and the prior PDF
+used to construct the PC shifts are selected independently and may differ.
+The covariance is built by experiment before reordering by process,
 preserving experimental correlations between different process groups.
 The PC shifts are checked against the saved PC covariance
 before conditioning; a mismatch indicates that the original prior cannot be
 reconstructed with the current inputs.
 
 With :math:`\overline T` the mean prediction over the postfit PDF replicas,
-:math:`\overline D` their mean saved pseudodata, and
+:math:`D` the experimental central values at the fitted points, and
 :math:`X=N_{\rm rep}^{-1}\sum_r(T_r-\overline T)(T_r-\overline T)^T`, the
 zero-centred prior gives
 
 .. math::
 
-    \overline h &= \widehat S K^{-1}(\overline D-\overline T), \\
+    \overline h &= \widehat S K^{-1}(D-\overline T), \\
     P &= \widetilde S-\widehat S K^{-1}\widehat S^T
           +\widehat S K^{-1}XK^{-1}\widehat S^T.
 
 The implementation uses linear solves and projects replica deviations into
 parameter space, avoiding an explicit inverse and the full matrix :math:`X`.
-For diagonal-basis fits, saved pseudodata are rotated back to the data basis
-and aligned with predictions by dataset and point ID. Fixed nodes with zero
-prior width are retained.
+Only the PDF predictions are averaged over replicas; :math:`D` is held fixed.
+Data and predictions are aligned to the fitted dataset and point indices.
+Fixed nodes with zero prior width are retained. These expressions follow
+Eqs. (2.1), (2.11)--(2.17) of arXiv:2511.14387.
 
 For factorised dijets (both ``H2j_ystar`` and ``H2j_yb`` present), each product
 combination shifts both participating factor nodes. Consequently
@@ -381,7 +386,7 @@ uncertainty of the PDF prediction plus its correction.
 ``pc_prediction_experimental_uncertainties`` exports the absolute errors,
 data-normalised relative errors and the ratio
 :math:`\sqrt{(C_{\rm post})_{ii}/(C_{\rm exp})_{ii}}`. The experimental diagonal
-is aligned by dataset and original point ID, using the same data-normalised
+is aligned by dataset and original point ID, using the same :math:`t_0`
 experimental covariance as the posterior extraction (without theory or PDF
 errors added to it). Relative errors are ``NaN`` at zero measured values;
 the ratio is ``NaN`` at zero experimental error. Zero-PC points remain in the
@@ -450,10 +455,9 @@ use the criterion
 The left-hand side is the **central correction**, not its posterior standard
 deviation. A large, well-determined correction can satisfy this criterion even
 when its posterior uncertainty is much smaller than the experimental error.
-For example, ``260710-ac-01-nnpdf41-pc`` gives a central correction of 21.86%
-for ``ATLAS_1JET_8TEV_R06_PTY`` at :math:`p_T=77.5` GeV and
-:math:`|y|=0.25`, compared with an experimental error of 9.53%.
-The data-normalised posterior width at that point is only 2.72%.
+Here :math:`C_{\rm exp}` is the experimental :math:`t_0` covariance used in
+the posterior extraction, while the relative error is normalised to the
+measured central value :math:`D_i`.
 
 The posterior report includes ``plot_pc_jet_correction_comparison`` and downloads
 of ``pc_jet_correction_comparison`` and ``pc_jet_correction_exceedance``.

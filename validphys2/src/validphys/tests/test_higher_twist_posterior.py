@@ -9,9 +9,39 @@ import pandas as pd
 import pytest
 
 from reportengine.checks import CheckError
+from reportengine.configparser import ConfigError
 from validphys.api import API
+from validphys.config import Config
 from validphys.fkparser import parse_cfactor
 from validphys.theorycovariance import higher_twist_posterior as pc
+
+
+def test_fit_context_uses_saved_t0_pdf():
+    """The t0 PDF can differ from both the fitted PDF and the PC prior PDF."""
+    saved = {
+        "datacuts": {"t0pdfset": "saved-t0"},
+        "theorycovmatconfig": {
+            "point_prescriptions": ["power corrections"],
+            "use_thcovmat_in_fitting": True,
+            "pdf": "pc-prior",
+            "pc_parameters": {"f2p": {"nodes": [0, 1], "yshift": [1, 0]}},
+        },
+    }
+    fit = SimpleNamespace(as_input=lambda: saved)
+    fitted_pdf = {"pdf": SimpleNamespace(error_type="replicas")}
+    prior, t0 = object(), object()
+    resolver = SimpleNamespace(
+        parse_pdf=lambda name: {"pc-prior": prior}[name],
+        parse_t0pdfset=lambda name: {"saved-t0": t0}[name],
+    )
+    context = Config.produce_pc_fit_context(resolver, fit, {}, fitted_pdf)
+    assert context["use_t0"] is True
+    assert context["t0pdfset"] is t0
+    assert context["pc_covmat_pdf"] is prior
+    assert context["pdf"] is fitted_pdf["pdf"]
+    del saved["datacuts"]["t0pdfset"]
+    with pytest.raises(ConfigError, match=r"datacuts\.t0pdfset"):
+        Config.produce_pc_fit_context(resolver, fit, {}, fitted_pdf)
 
 
 def test_condition_matches_parameter_space_update():
@@ -137,15 +167,12 @@ def test_posterior_uses_other_theory_uncertainties(tmp_path):
         },
     )
     prediction_table = pd.DataFrame(
-        [[99, 99, 1, 3]],
+        [[0, 99, 1, 3]],
         index=index,
         columns=["data_central", "theory_central", "rep_00001", "rep_00002"],
     )
     experimental = pd.DataFrame([[1.0]], index=index, columns=index)
-    central_data = pd.Series([0.0], index=index)
-    combinations = pc.pc_combination_posterior(
-        fit, beta, experimental, prediction_table, central_data, [7, 2]
-    )
+    combinations = pc.pc_combination_posterior(fit, beta, experimental, prediction_table, [7, 2])
     posterior = pc.pc_posterior(combinations, basis)
     # Total variance = 1 experimental + 3 MHOU + 4 PC + 2 user; PDF variance = 1.
     assert_allclose(posterior.mean, [-0.8, 0])
@@ -153,9 +180,19 @@ def test_posterior_uses_other_theory_uncertainties(tmp_path):
     # Exercise the registered table provider through reportengine too.
     result = API.pc_posterior_table(pc_posterior=posterior, pc_parameters=parameters)
     assert_allclose(result["mean"], posterior.mean)
+    # Changing the measured central value changes only the posterior mean.
+    # The PDF mean is 2, independently of the deliberately different replica 0.
+    prediction_table["data_central"] = 2.0
+    centred = pc.pc_combination_posterior(fit, beta, experimental, prediction_table, [7, 2])
+    assert_allclose(centred.mean, 0)
+    assert_allclose(centred.covariance, combinations.covariance)
+    prediction_table["data_central"] = np.nan
+    with pytest.raises(CheckError, match="Non-finite experimental central data"):
+        pc.pc_combination_posterior(fit, beta, experimental, prediction_table, [7, 2])
+    prediction_table["data_central"] = 0.0
     pd.DataFrame([[8]], index=index, columns=index).to_csv(pc_path, sep="\t")
     with pytest.raises(CheckError, match="disagree"):
-        pc.pc_combination_posterior(fit, beta, experimental, prediction_table, central_data, [7, 2])
+        pc.pc_combination_posterior(fit, beta, experimental, prediction_table, [7, 2])
 
 
 def test_posterior_preserves_cross_process_experimental_correlations(tmp_path):
@@ -181,8 +218,11 @@ def test_posterior_preserves_cross_process_experimental_correlations(tmp_path):
     exp_index = pd.MultiIndex.from_tuples([("experiment", "B", 0), ("experiment", "A", 0)])
     experimental = pd.DataFrame([[2.0, 0.5], [0.5, 1.0]], index=exp_index, columns=exp_index)
     predictions = pd.DataFrame(0.0, index=index, columns=["rep_00001", "rep_00002"])
-    data = pd.Series([0.0, 1.0], index=index)
-    combinations = pc.pc_combination_posterior(fit, beta, experimental, predictions, data, [1, 2])
+    predictions["data_central"] = [0.0, 1.0]
+    predictions["theory_central"] = 99.0
+    combinations = pc.pc_combination_posterior(
+        fit, beta, experimental, predictions.iloc[::-1], [1, 2]
+    )
     result = pc.pc_posterior(combinations, basis)
     # Only B has a residual. Its correlation with A must still shift A's PC.
     assert_allclose(result.mean, [-0.5 / 3.75, 0.0])

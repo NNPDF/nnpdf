@@ -122,19 +122,15 @@ def _condition(beta, basis, total_covariance, predictions, central_data):
 
 
 def pc_combination_posterior(
-    fit,
-    pc_shifts,
-    experiments_covmat_no_table,
-    group_result_table_no_table,
-    pc_central_pseudodata,
-    pdfreplicas,
+    fit, pc_shifts, experiments_covmat_no_table, group_result_table_no_table, pdfreplicas
 ):
     """Posterior of the unit-variance prior combinations, including PDF uncertainty.
 
     Read the stored prescription matrices one at a time. The experimental
-    covariance uses data-normalised multiplicative errors.
+    covariance uses the fit's saved t0 PDF for multiplicative errors.
     Build it by experiment to retain correlations across process groups.
     All non-PC theory contributions remain in the conditioning covariance.
+    Condition on the experimental central data, averaging only PDF predictions.
     """
     index = pc_shifts.index
     beta = pc_shifts.to_numpy()
@@ -166,13 +162,16 @@ def pc_combination_posterior(
         total += _read_covmat(
             fit.path / "tables" / "datacuts_theory_theorycovmatconfig_user_covmat.csv", index
         )
-    predictions = group_result_table_no_table.loc[index].filter(regex=r"^rep_\d+$").to_numpy()
+    results = group_result_table_no_table.loc[index]
+    predictions = results.filter(regex=r"^rep_\d+$").to_numpy()
+    central_data = results["data_central"].to_numpy()
+    check(np.isfinite(central_data).all(), "Non-finite experimental central data.")
     check(
         predictions.shape[1] == len(pdfreplicas) and len(pdfreplicas) > 0,
-        "Predictions and saved pseudodata must use the same postfit replicas.",
+        "Predictions must include all postfit PDF replicas.",
     )
     mean, covariance, prior = _condition(
-        beta, np.eye(beta.shape[1]), total, predictions, pc_central_pseudodata.loc[index].to_numpy()
+        beta, np.eye(beta.shape[1]), total, predictions, central_data
     )
     parameters = pc_shifts.columns
     return PCPosterior(
