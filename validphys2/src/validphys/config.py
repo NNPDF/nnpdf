@@ -1430,8 +1430,6 @@ class CoreConfig(configparser.Config):
 
         if mult_factor is None:
             factors = [1.0] * len(paths)
-        elif isinstance(mult_factor, numbers.Real):
-            factors = [float(mult_factor)] * len(paths)
         elif isinstance(mult_factor, Sequence) and not isinstance(mult_factor, str):
             if len(mult_factor) != len(paths):
                 raise ConfigError(
