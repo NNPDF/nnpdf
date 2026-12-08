@@ -1,0 +1,97 @@
+#
+# Configuration file for n3fit
+#
+################################################################################
+description: runcard for the generation of the nuclear covariance matrix
+
+################################################################################
+dataset_inputs:
+- {dataset: NMC_NC_NOTFIXED_EM-F2, variant: legacy}
+- {dataset: SLAC_NC_NOTFIXED_D_EM-F2, variant: legacy}
+- {dataset: BCDMS_NC_NOTFIXED_D_EM-F2, variant: legacy}
+- {dataset: CHORUS_CC_NOTFIXED_PB_NU-SIGMARED, variant: legacy}
+- {dataset: CHORUS_CC_NOTFIXED_PB_NB-SIGMARED, variant: legacy}
+- {dataset: NUTEV_CC_NOTFIXED_FE_NU-SIGMARED, cfac: [MAS], variant: legacy}
+- {dataset: NUTEV_CC_NOTFIXED_FE_NB-SIGMARED, cfac: [MAS], variant: legacy}
+- {dataset: DYE866_Z0_800GEV_DW_RATIO_PDXSECRATIO}
+- {dataset: DYE605_Z0_38P8GEV_DW_PXSEC}
+- {dataset: DYE906_Z0_120GEV_DW_PDXSECRATIO}
+
+diagonal_frac: 0.75
+
+################################################################################
+datacuts:
+  t0pdfset: 260727-ach-002
+  q2min: 3.49
+  w2min: 12.5
+
+################################################################################
+theory:
+  theoryid: 41_000_000
+
+################################################################################
+theorycovmatconfig:
+  point_prescriptions: [7 point]
+  user_covmat_path:
+     - wKShkHFXQgiPlPK6IPp55g==/merged_pc_covmat.csv
+  pdf: 260727-ach-002
+  use_thcovmat_in_fitting: true
+  use_thcovmat_in_sampling: true
+
+
+trvlseed: 1786781433
+nnseed: 785309382
+mcseed: 1615417329
+genrep: true
+
+trial_specs:
+  hyperscan: 260204-jcm-hyperopt
+  thermalization: 400
+  number_of_trials: 10
+
+parameters: # This defines the parameter dictionary that is passed to the Model Trainer
+  positivity:
+    initial: 184.8
+    multiplier:
+  integrability:
+    initial: 10
+    multiplier:
+  threshold_chi2: 3.5
+  feature_scaling_points: 5
+
+fitting:
+  fitbasis: CCBAR_ASYMM  # EVOL (7), EVOLQED (8), etc.
+  savepseudodata: true
+  basis:
+  - {fl: sng, trainable: false, smallx: [1.024, 1.124]}
+  - {fl: g, trainable: false, smallx: [0.884, 1.183]}
+  - {fl: v, trainable: false, smallx: [0.4155, 0.6767]}
+  - {fl: v3, trainable: false, smallx: [0.1166, 0.6085]}
+  - {fl: v8, trainable: false, smallx: [0.4831, 0.7867]}
+  - {fl: t3, trainable: false, smallx: [-0.5186, 1.0]}
+  - {fl: t8, trainable: false, smallx: [0.5591, 1.0]}
+  - {fl: t15, trainable: false, smallx: [0.965, 1.142]}
+  - {fl: v15, trainable: false, smallx: [0.4234, 0.7623]}
+
+################################################################################
+positivity:
+  posdatasets:
+  # Positivity of MSbar PDFs
+  - {dataset: NNPDF_POS_100GEV_XUQ, maxlambda: 1e6}
+  - {dataset: NNPDF_POS_100GEV_XUB, maxlambda: 1e6}
+  - {dataset: NNPDF_POS_100GEV_XDQ, maxlambda: 1e6}
+  - {dataset: NNPDF_POS_100GEV_XDB, maxlambda: 1e6}
+  - {dataset: NNPDF_POS_100GEV_XSQ, maxlambda: 1e6}
+  - {dataset: NNPDF_POS_100GEV_XSB, maxlambda: 1e6}
+  - {dataset: NNPDF_POS_100GEV_XCQ, maxlambda: 1e6}
+  - {dataset: NNPDF_POS_100GEV_XCB, maxlambda: 1e6}
+  - {dataset: NNPDF_POS_100GEV_XGL, maxlambda: 1e6}
+
+integrability:
+  integdatasets:
+  - {dataset: NNPDF_INTEG_3GEV_XT8, maxlambda: 1e2}
+  - {dataset: NNPDF_INTEG_3GEV_XT3, maxlambda: 1e2}
+
+################################################################################
+debug: false
+maxcores: 16

@@ -15,6 +15,10 @@ on the fit. For example
 -  Top mass uncertainties
 -  Nuclear or deuteron uncertainties
 
+.. note::
+   Nuclear and deuteron uncertainties can be computed with the script described in
+   :ref:`vptheorycov-nuclear`, which writes a user covmat in the format described below.
+   
 Adding a user covmat can be done using the ``user_covmat`` action in
 `theorycovariance/construction.py <https://github.com/NNPDF/nnpdf/tree/master/validphys2/src/validphys/theorycovariance/construction.py>`_.
 
