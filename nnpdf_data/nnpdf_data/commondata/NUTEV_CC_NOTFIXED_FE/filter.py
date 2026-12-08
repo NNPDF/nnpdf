@@ -1,12 +1,21 @@
 """
-This filter is to construct an updated version of the legacy variant, starting from the old
-Buildmaster rawdata which do not include nuclear uncertainties, but have the correct updated BR.
+This filter is to construct an updated version of the legacy variant, starting 
+from the old Buildmaster rawdata which do not include nuclear uncertainties, 
+but have the correct updated BR. It also writes the ``nucl`` variant, i.e. the 
+``legacy_dw`` variant (used in NNPDF4.0) without the NUCLEAR uncertainties, 
+which are accounted for by the nuclear theory covariance matrix. 
+The ``legacy_dw`` variant, rather than ``legacy``, is the starting point 
+because ``legacy`` corresponds to the old NTVNUDMN/NTVNBDMN datasets, with the 
+outdated charm branching ratio and without its uncertainty, while ``legacy_dw`` 
+corresponds to the iron datasets NTVNUDMNFe/NTVNBDMNFe, with the default 
+central values (updated BR) and the NUTEVNORM1 and NUTEVBRC1 uncertainties.
 """
 import pathlib
 
 import numpy as np
 import pandas as pd
 import yaml
+from nnpdf_data.filter_utils.utils import remove_uncertainties
 
 HERE = pathlib.Path(__file__).parent
 
@@ -133,3 +142,9 @@ if __name__ == "__main__":
     for proj, variant in [("nu", "NU"), ("bar", "NB")]:
         df = read_table(proj)
         write_files(df, variant)
+        # ``nucl`` variant: ``legacy_dw`` without the nuclear uncertainties
+        remove_uncertainties(
+            HERE / f"uncertainties_legacy_dw_{variant}-SIGMARED.yaml",
+            HERE / f"uncertainties_nucl_{variant}-SIGMARED.yaml",
+            drop=lambda t: t.startswith("NUCLEAR"),
+        )

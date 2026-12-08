@@ -1,6 +1,6 @@
 setname: NMC_NC_NOTFIXED
-version: 2
-version_comment: Port of old commondata and hepdata implementation. R and $\Delta R$ are simultaneously determined from the data.
+version: 3
+version_comment: Added the nucl variant of EM-F2 (same uncertainties as legacy), to be used with a nuclear theory covariance matrix.
 nnpdf_metadata:
   nnpdf31_process: DIS NC
   experiment:
@@ -71,5 +71,9 @@ implemented_observables:
       data_uncertainties:
       - uncertainties_legacy_dw_EM-F2.yaml
       experiment: DEUTERON
+    nucl:
+      data_uncertainties:
+      - uncertainties_legacy_EM-F2.yaml
+      experiment: NMC
   data_central: data.yaml
   ported_from: NMCPD

@@ -45,7 +45,7 @@ def nuclear_uncert_dw(tableN: Path, tablep: Path):
 
 @dataclass
 class E605_commondata(commondata):
-    def __init__(self, data: pd.DataFrame, dataset_name: str, process: str):
+    def __init__(self, data: pd.DataFrame, dataset_name: str, process: str, nuclear: bool = True):
 
         # Kinematic quantities.
         self.central_values = data["dsig"].astype(float).to_numpy()
@@ -66,18 +66,19 @@ class E605_commondata(commondata):
         # self.systematic_uncertainties = np.dstack((stat,norm))[0]
         self.systypes = [("ADD", "UNCORR"), ("MULT", "CORR")]
 
-        # Compute the point-to-point uncertainties
-        nrep = 999
-        norm = np.sqrt(nrep)
-        dfN, dfp = nuclear_uncert_dw(
-            Path("rawdata/nuclear/output/tables/group_result_table.csv"),
-            Path("rawdata/proton_ite/output/tables/group_result_table.csv"),
-        )
+        # Compute the point-to-point nuclear uncertainties (not in the ``nucl`` variant)
+        if nuclear:
+            nrep = 999
+            norm = np.sqrt(nrep)
+            dfN, dfp = nuclear_uncert_dw(
+                Path("rawdata/nuclear/output/tables/group_result_table.csv"),
+                Path("rawdata/proton_ite/output/tables/group_result_table.csv"),
+            )
 
-        for rep in range(1, nrep + 1):
-            Delta = (dfN[f"rep_{rep:05d}"] - dfp["theory_central"]) / norm
-            syst[f"NUCLEAR{rep:05d}"] = Delta
-            self.systypes.append(("ADD", f"NUCLEAR{rep:05d}"))
+            for rep in range(1, nrep + 1):
+                Delta = (dfN[f"rep_{rep:05d}"] - dfp["theory_central"]) / norm
+                syst[f"NUCLEAR{rep:05d}"] = Delta
+                self.systypes.append(("ADD", f"NUCLEAR{rep:05d}"))
 
         self.systematic_uncertainties = syst.to_numpy()
 
@@ -87,12 +88,17 @@ class E605_commondata(commondata):
 
 def main():
     data = mergetables()
-    # First create the commondata variant without the nuclear uncertainties.
+    # Default variant, with the nuclear uncertainties.
     DYE605 = E605_commondata(data, "DYE605_Z0_38P8GEV", "Z0")
     DYE605.write_new_commondata(
         Path("data.yaml"), Path("kinematics.yaml"), Path("uncertainties.yaml")
     )
-
+    # ``nucl`` variant, without the nuclear uncertainties, which are accounted for
+    # by the nuclear theory covariance matrix.
+    DYE605_nucl = E605_commondata(data, "DYE605_Z0_38P8GEV", "Z0", nuclear=False)
+    DYE605_nucl.write_new_commondata(
+        Path("data.yaml"), Path("kinematics.yaml"), Path("uncertainties_nucl.yaml")
+    )
 
 if __name__ == "__main__":
     main()
