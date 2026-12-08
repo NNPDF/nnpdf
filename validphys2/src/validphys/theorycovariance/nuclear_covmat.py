@@ -485,12 +485,12 @@ def build(args):
     offsets = np.cumsum([0] + [len(blocks[n]) for n in order])
     start_of = dict(zip(order, offsets[:-1]))
     beta_cols, beta_names = [], []
-   for g in groups:
+    for g in groups:
         nrep = blocks[g[0]].shape[1]
         col = np.zeros((ndat, nrep))
         for n in g:
             col[start_of[n] : start_of[n] + len(blocks[n])] = blocks[n] / np.sqrt(nrep)
-       beta_cols.append(col)
+        beta_cols.append(col)
         label = "heavy" if g[0] in HEAVY_NUCLEI else "deuteron"
         beta_names += [f"{label}:{r + 1}" for r in range(nrep)]
     beta = np.concatenate(beta_cols, axis=1)
