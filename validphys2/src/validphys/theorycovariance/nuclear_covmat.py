@@ -65,7 +65,7 @@ Usage
 -----
     python nuclear_covmat.py --runcard my_fit.yml \\
         --deuteron-pdf <deuteron fit> [--deuteron-reference <proton fit>] \\
-        [--proton-pdf NNPDF40_mhou_as_01180] [--output nuclear_covmat.csv] \\
+        [--proton-pdf <proton fit>] [--output nuclear_covmat.csv] \\
         [--save-nuisances] [--download]
 """
 
@@ -552,13 +552,13 @@ def main(argv=None):
     )
     parser.add_argument("--runcard", required=True, help="n3fit runcard (datasets, theory, cuts)")
     parser.add_argument("--output", default="nuclear_covmat.csv")
-    parser.add_argument("--proton-pdf", default="NNPDF40_mhou_as_01180",
+    parser.add_argument("--proton-pdf", default="nNNPDF30_nlo_as_0118_p",
                         help="reference proton PDF (central member) for heavy nuclei")
     parser.add_argument("--npdf-family", default="nNNPDF30_nlo_as_0118",
                         help="nuclear PDF family for heavy nuclei (bound-proton sets)")
-    parser.add_argument("--deuteron-pdf", default=None,
+    parser.add_argument("--deuteron-pdf", default="210525-ern-002",
                         help="self-determined deuteron PDF set (required with deuteron data)")
-    parser.add_argument("--deuteron-reference", default=None,
+    parser.add_argument("--deuteron-reference", default="210219-01-rs-nnpdf40-baseline",
                         help="reference proton PDF for the deuteron [default: --proton-pdf]")
     parser.add_argument("--save-nuisances", action="store_true",
                         help="also write the nuisance vectors beta (S = beta beta^T)")
