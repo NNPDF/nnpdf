@@ -8,7 +8,7 @@ import pandas as pd
 from nnpdf_data.filter_utils.hera_utils import commondata  # , covmat_is_close
 
 M2W = 80.385**2
-GF = 1.6638e-5
+GF = 1.16638e-5
 
 @dataclass
 class hera_commondata(commondata):
@@ -24,7 +24,7 @@ class hera_commondata(commondata):
 
         rescaled_central_values = deepcopy(self.central_values)
         for i, k in enumerate(self.kinematics):
-            rescaled_central_values[i] *= 0.5*(GF / (1.0 + k[1]/M2W))**2
+            rescaled_central_values[i] *= (GF / (1.0 + k[1]/M2W))**2
         self.central_values = rescaled_central_values
 
         # Statistical uncertainties.
