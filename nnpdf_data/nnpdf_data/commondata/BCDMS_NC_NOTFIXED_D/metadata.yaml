@@ -1,6 +1,6 @@
 setname: BCDMS_NC_NOTFIXED_D
-version: 3
-version_comment: Hepdata implementation of F2(R(QCD)) and F2(R=0) deuteron, averaged on $\sqrt{s}$ and port of old commondata
+version: 4
+version_comment: Added the nucl variant of EM-F2 (legacy_dw without the DEUTERON uncertainties), to be used with a nuclear theory covariance matrix.
 nnpdf_metadata:
   nnpdf31_process: DIS NC
   experiment:
@@ -73,6 +73,10 @@ implemented_observables:
       data_uncertainties:
       - uncertainties_legacy_dw_EM-F2.yaml
       experiment: DEUTERON
+    nucl:
+      data_uncertainties:
+      - uncertainties_nucl_EM-F2.yaml
+      experiment: BCDMS
   data_central: data_legacy_EM-F2.yaml
   ported_from: BCDMSD
 - observable_name: EM-F2-HEPDATA

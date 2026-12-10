@@ -553,3 +553,42 @@ def uncert_skip_variant(source_file, skip_file, uncert_file, uncert_name, remove
         yaml.dump(content_uncert, file, sort_keys=False)
     if remove_source:
         os.remove(source_file)
+
+def remove_uncertainties(source_file, target_file, drop):
+    r"""
+    Write a copy of an uncertainty file without the uncertainties whose ``type``
+    satisfies ``drop``. All the other uncertainties are copied unchanged, with
+    the same keys and with exact floating point values.
+
+    This is used, for instance, to write the ``nucl`` variants of the datasets
+    taken on nuclear targets, from which the nuclear and deuteron uncertainties
+    are removed because they are accounted for by a theory covariance matrix.
+
+    Parameters
+    ----------
+    source_file : str or pathlib.Path
+        The original uncertainty file
+    target_file : str or pathlib.Path
+        The uncertainty file to be written
+    drop : callable
+        Function of the uncertainty ``type`` (a string) returning True for the
+        uncertainties to be removed
+
+    Returns
+    -------
+    list
+        The keys of the removed uncertainties
+    """
+    with open(source_file, encoding="utf-8") as file:
+        content = yaml.safe_load(file)
+    dropped = [k for k, v in content["definitions"].items() if drop(str(v["type"]))]
+    if not dropped:
+        raise ValueError(f"No uncertainty to remove from {source_file}")
+    content["definitions"] = {
+        k: v for k, v in content["definitions"].items() if k not in dropped
+    }
+    content["bins"] = [{k: v for k, v in b.items() if k not in dropped} for b in content["bins"]]
+    # SafeDumper: not affected by representers (e.g. prettify_float) registered elsewhere
+    with open(target_file, "w", encoding="utf-8") as file:
+        yaml.dump(content, file, Dumper=yaml.SafeDumper, sort_keys=False)
+    return dropped

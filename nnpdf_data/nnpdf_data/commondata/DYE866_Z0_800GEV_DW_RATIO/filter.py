@@ -26,7 +26,7 @@ def nuclear_uncert_dw(tableN: Path, tablep: Path):
 
 @dataclass
 class E866_DW_RATIO_commondata(commondata):
-    def __init__(self, data: pd.DataFrame, dataset_name: str, process: str):
+    def __init__(self, data: pd.DataFrame, dataset_name: str, process: str, nuclear: bool = True):    
 
         # Kinematic quantities.
         self.central_values = data["sig"].astype(float).to_numpy()
@@ -48,17 +48,18 @@ class E866_DW_RATIO_commondata(commondata):
         syst = pd.DataFrame(syst * data["sig"])
         systypes = [("ADD", "CORR")]
 
-        # Compute the point-to-point uncertainties
-        nrep = 100
-        norm = np.sqrt(nrep)
-        dfN, dfp = nuclear_uncert_dw(
-            Path("rawdata/nuclear_ite/output/tables/group_result_table.csv"),
-            Path("rawdata/proton_ite/output/tables/group_result_table.csv"),
-        )
-        for rep in range(1, nrep + 1):
-            Delta = (dfN[f"rep_{rep:05d}"] - dfp["theory_central"]) / norm
-            syst[f"DEUTERON{rep:03d}"] = Delta
-            systypes.append(("ADD", f"DEUTERON{rep:03d}"))
+        # Compute the point-to-point deuteron uncertainties (not in the ``nucl`` variant)
+        if nuclear:
+            nrep = 100
+            norm = np.sqrt(nrep)
+            dfN, dfp = nuclear_uncert_dw(
+                Path("rawdata/nuclear_ite/output/tables/group_result_table.csv"),
+                Path("rawdata/proton_ite/output/tables/group_result_table.csv"),
+            )
+            for rep in range(1, nrep + 1):
+                Delta = (dfN[f"rep_{rep:05d}"] - dfp["theory_central"]) / norm
+                syst[f"DEUTERON{rep:03d}"] = Delta
+                systypes.append(("ADD", f"DEUTERON{rep:03d}"))
 
         self.systematic_uncertainties = syst.astype(float).to_numpy()
         self.systypes = systypes
@@ -68,12 +69,17 @@ class E866_DW_RATIO_commondata(commondata):
 
 def main():
     data = readdata()
-    # First create the commondata variant without the nuclear uncertainties.
+    #  Default variant, with the deuteron uncertainties.
     DYE866 = E866_DW_RATIO_commondata(data, "DYE866_Z0_DW_RATIO", "Z0")
     DYE866.write_new_commondata(
         Path("data.yaml"), Path("kinematics.yaml"), Path("uncertainties.yaml")
     )
-
+    # ``nucl`` variant, without the deuteron uncertainties, which are accounted for
+    # by the nuclear theory covariance matrix.
+    DYE866_nucl = E866_DW_RATIO_commondata(data, "DYE866_Z0_DW_RATIO", "Z0", nuclear=False)
+    DYE866_nucl.write_new_commondata(
+        Path("data.yaml"), Path("kinematics.yaml"), Path("uncertainties_nucl.yaml")
+    )
 
 if __name__ == "__main__":
     main()
