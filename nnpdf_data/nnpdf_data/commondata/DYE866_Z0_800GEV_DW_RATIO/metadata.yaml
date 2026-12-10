@@ -1,6 +1,6 @@
 setname: DYE866_Z0_800GEV_DW_RATIO
-version: 2
-version_comment: Reimplementation in new commondata format.
+version: 3
+version_comment: Added the nucl variant (without the DEUTERON uncertainties), to be used with a nuclear theory covariance matrix.
 nnpdf_metadata:
   nnpdf31_process: DY NC
   experiment: DEUTERON
@@ -72,5 +72,8 @@ implemented_observables:
     legacy:
       data_uncertainties:
       - uncertainties.yaml
+    nucl:
+      data_uncertainties:
+      - uncertainties_nucl.yaml      
   data_central: data.yaml
   ported_from: DYE886R_dw_ite

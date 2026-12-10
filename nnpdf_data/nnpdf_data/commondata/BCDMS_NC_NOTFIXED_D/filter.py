@@ -1,8 +1,15 @@
-"""
+r"""
 Implement BCDMS_NC_NOTFIXED_D_EM-F2-HEPDATA data form Hepdata reference. 
 We use tables with R=R(QCD) and R=0, for the averaged values on $\sqrt{s}$.
-The legacy implementation of BCDMS_NC_NOTFIXED_D is given by the not averaged $\sqrt{s}$ for R=0, 
-so it has almost twice number of datapoints.
+The legacy implementation of BCDMS_NC_NOTFIXED_D is given by the not averaged 
+$\sqrt{s}$ for R=0, so it has almost twice number of datapoints.
+The filter also writes the ``nucl`` variant of EM-F2: the ``legacy_dw`` variant 
+without the DEUTERON uncertainties, which are accounted for by the nuclear 
+theory covariance matrix. ``legacy_dw`` is used as a starting point, rather 
+than ``legacy``, because its systematics (BCDMSFB1, ..., BCDMSRELNORMTARGET1) 
+have the same names as in the ``legacy_dw`` variant of 
+BCDMS_NC_NOTFIXED_P_EM-F2, so that the proton-deuteron correlations are kept 
+as in NNPDF4.0.
 """
 
 import pathlib
@@ -11,7 +18,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from nnpdf_data.filter_utils.utils import check_xq2_degenearcy
+from nnpdf_data.filter_utils.utils import check_xq2_degenearcy, remove_uncertainties
 
 HERE = pathlib.Path(__file__).parent
 VARIANTS = {"rqcd": (13, 23), "rzero": (2, 12)}
@@ -122,3 +129,11 @@ if __name__ == "__main__":
 
     for df, variant in zip(dfs, VARIANTS):
         write_files(df, variant)
+
+    # ``nucl`` variant of EM-F2: ``legacy_dw`` w/o the deuteron uncertainties
+    remove_uncertainties(
+        HERE / "uncertainties_legacy_dw_EM-F2.yaml",
+        HERE / "uncertainties_nucl_EM-F2.yaml",
+        drop=lambda t: t.startswith("DEUTERON"),
+    )
+        

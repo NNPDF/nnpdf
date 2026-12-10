@@ -1,0 +1,40 @@
+definitions:
+  stat:
+    description: Statistical uncertainty.
+    treatment: ADD
+    type: UNCORR
+  sys_corr_0:
+    description: Systematic uncertainty 0
+    treatment: ADD
+    type: CORR
+bins:
+- stat: 0.022
+  sys_corr_0: 1.00686000e-02
+- stat: 0.011
+  sys_corr_0: 1.02432000e-02
+- stat: 0.01
+  sys_corr_0: 1.04857000e-02
+- stat: 0.011
+  sys_corr_0: 1.05342000e-02
+- stat: 0.013
+  sys_corr_0: 1.08446000e-02
+- stat: 0.015
+  sys_corr_0: 1.08252000e-02
+- stat: 0.018
+  sys_corr_0: 1.08155000e-02
+- stat: 0.023
+  sys_corr_0: 1.12617000e-02
+- stat: 0.027
+  sys_corr_0: 1.09804000e-02
+- stat: 0.027
+  sys_corr_0: 1.09028000e-02
+- stat: 0.038
+  sys_corr_0: 1.10968000e-02
+- stat: 0.047
+  sys_corr_0: 1.05827000e-02
+- stat: 0.063
+  sys_corr_0: 1.00783000e-02
+- stat: 0.067
+  sys_corr_0: 9.06950000e-03
+- stat: 0.124
+  sys_corr_0: 7.07130000e-03
