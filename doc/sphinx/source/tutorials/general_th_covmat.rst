@@ -53,8 +53,8 @@ Including more than one user covmat
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 ``user_covmat_path`` also accepts a list of paths. ``mult_factor`` can then be
-omitted (every factor is 1), a single number (applied to every matrix), or a list
-with one factor per path:
+omitted (every factor is 1) or given as a list with one factor per path (a
+single number is only accepted when there is one user covmat):
 
 .. code:: yaml
 

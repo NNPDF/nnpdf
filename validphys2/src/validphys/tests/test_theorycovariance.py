@@ -10,6 +10,7 @@ whenever a fit runcard contains a ``theorycovmatconfig``.
 import numpy as np
 import pytest
 
+from reportengine.configparser import ConfigError
 from reportengine.table import savetable
 from validphys.api import API
 
@@ -69,14 +70,14 @@ def user_covmat_on_disk(tmp_path_factory, thcovmat_config):
             },
             1.5,
         ),
-        # Scale variations and a list of user covmats sharing one factor.
+        # Scale variations and a list of user covmats, each with its own factor.
         (
             {
                 "point_prescriptions": [POINT_PRESCRIPTION],
                 "user_covmat_path": [USER_COVMAT_FILENAME, USER_COVMAT_FILENAME_2],
-                "mult_factor": 2.0,
+                "mult_factor": [2.0, 0.5],
             },
-            5.0,
+            3.5,
         ),
     ],
     ids=[
@@ -115,3 +116,35 @@ def test_nnfit_theory_covmat(
 
     expected = scalevar_covmat.reindex(index=covmat.index, columns=covmat.columns)
     np.testing.assert_allclose(covmat.to_numpy(), expected_factor * expected.to_numpy(), rtol=1e-8)
+
+@pytest.mark.parametrize(
+    ("covmat_config", "message"),
+    [
+        # a single factor is ambiguous with several user covmats
+        (
+            {
+                "user_covmat_path": [USER_COVMAT_FILENAME, USER_COVMAT_FILENAME_2],
+                "mult_factor": 2.0,
+            },
+            "one factor for each",
+        ),
+        (
+            {
+                "user_covmat_path": [USER_COVMAT_FILENAME, USER_COVMAT_FILENAME_2],
+                "mult_factor": [1.0],
+            },
+            "same length",
+        ),
+        ({"user_covmat_path": [USER_COVMAT_FILENAME, USER_COVMAT_FILENAME]}, "more than once"),
+    ],
+    ids=["scalar_with_list", "wrong_length", "duplicated_path"],
+)
+def test_user_covmat_config_errors(
+    monkeypatch, thcovmat_config, user_covmat_on_disk, covmat_config, message
+):
+    """Invalid combinations of ``user_covmat_path`` and ``mult_factor`` are rejected."""
+    covmat_dir, _ = user_covmat_on_disk
+    monkeypatch.chdir(covmat_dir)
+    with pytest.raises(ConfigError, match=message):
+        API.nnfit_theory_covmat(**covmat_config, **thcovmat_config)
+        

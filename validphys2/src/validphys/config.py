@@ -1345,11 +1345,12 @@ class CoreConfig(configparser.Config):
     def produce_all_lumi_channels(self):
         return {"lumi_channels": self.parse_lumi_channels(list(LUMI_CHANNELS))}
 
-    @staticmethod
-    def _user_covmat_paths_as_list(user_covmat_path):
-        """Normalise ``user_covmat_path``, which can be either a single path or a
-        list of paths, into a list of path strings. ``None`` (or an empty list)
-        gives an empty list."""
+    def parse_user_covmat_path(self, user_covmat_path):
+        """Paths of the user covmats in ``theorycovmatconfig``.
+
+        Either a single path or a list of paths can be given in the runcard; the
+        result is always a list of paths (empty if ``user_covmat_path`` is null).
+        """
         if user_covmat_path is None:
             return []
         if isinstance(user_covmat_path, str):
@@ -1368,25 +1369,20 @@ class CoreConfig(configparser.Config):
                 "be double counted. Use `mult_factor` to rescale it instead."
             )
         return paths
-
-    def produce_loaded_user_covmat_path(self, user_covmat_path=None):
+    
+    def produce_loaded_user_covmat_path(self, user_covmat_path: list = None):
         """
-        Paths to the user covmats provided by ``user_covmat_path``
-        in the runcard, which can be either a single path or a list
-        of paths. Always returns a list of file locations (empty if
-        no path is provided).
+        File locations of the user covmats given by ``user_covmat_path`` in the
+        runcard (an empty list if there are none).
         For use in theorycovariance.construction.user_covmat.
         """
         l = self.loader
-        return [
-            l.check_vp_output_file(path)
-            for path in self._user_covmat_paths_as_list(user_covmat_path)
-        ]
+        return [l.check_vp_output_file(path) for path in user_covmat_path or []]
 
     @configparser.explicit_node
     def produce_nnfit_theory_covmat(
-            self, point_prescriptions: list = None,
-            user_covmat_path: (str, list) = None):
+        self, point_prescriptions: list = None, user_covmat_path: list = None
+    ):            
         """
         Return the theory covariance matrix used in the fit.
 
@@ -1413,23 +1409,28 @@ class CoreConfig(configparser.Config):
 
         return f
 
-    def produce_mult_factor_user_covmat(self, mult_factor=None,
-                                        user_covmat_path=None):
+    def produce_mult_factor_user_covmat(self, mult_factor=None, user_covmat_path: list = None):
         """
-        Multiplicative factors for the user covmats provided by ``mult_factor``
-        in the runcard. Returns a list with one factor per entry of
-        ``user_covmat_path``:
+        Multiplicative factors for the user covmats, given by ``mult_factor`` in the
+        runcard. Returns a list with one factor per entry of ``user_covmat_path``:
         - if ``mult_factor`` is not provided, every factor is 1;
-        - if it is a single number, it is applied to every user covmat;
-        - if it is a list, it must have the same length as ``user_covmat_path``.
+        - otherwise it must be a list with one factor per user covmat. A single
+          number is also accepted when there is only one user covmat.
         For use in theorycovariance.construction.user_covmat.
         """
-        paths = self._user_covmat_paths_as_list(user_covmat_path)
-        if mult_factor is not None and not paths:
+        paths = user_covmat_path or []
+        if mult_factor is None:
+            return [1.0] * len(paths)
+        if not paths:       
             raise ConfigError("If mult_factor is provided, user_covmat_path must also be provided.")
 
-        if mult_factor is None:
-            factors = [1.0] * len(paths)
+        if isinstance(mult_factor, numbers.Real) and not isinstance(mult_factor, bool):
+            if len(paths) != 1:
+                raise ConfigError(
+                    f"There are {len(paths)} user covmats in `user_covmat_path`: give "
+                    "`mult_factor` as a list with one factor for each of them."
+                )
+            factors = [mult_factor]
         elif isinstance(mult_factor, Sequence) and not isinstance(mult_factor, str):
             if len(mult_factor) != len(paths):
                 raise ConfigError(
@@ -1438,9 +1439,9 @@ class CoreConfig(configparser.Config):
                 )
             factors = list(mult_factor)
         else:
-            raise ConfigError(f"`mult_factor` must be a number or a list of numbers, not {mult_factor!r}.")
+            raise ConfigError(f"`mult_factor` must be a list of numbers, not {mult_factor!r}.")
 
-        if not all(isinstance(f, numbers.Real) for f in factors):
+        if not all(isinstance(f, numbers.Real) and not isinstance(f, bool) for f in factors):
             raise ConfigError(f"Every `mult_factor` must be a number, got {mult_factor!r}.")
         return [float(f) for f in factors]
 
