@@ -6,16 +6,16 @@ description: runcard for the generation of the nuclear covariance matrix
 
 ################################################################################
 dataset_inputs:
-- {dataset: NMC_NC_NOTFIXED_EM-F2, variant: legacy}
-- {dataset: SLAC_NC_NOTFIXED_D_EM-F2, variant: legacy}
-- {dataset: BCDMS_NC_NOTFIXED_D_EM-F2, variant: legacy}
-- {dataset: CHORUS_CC_NOTFIXED_PB_NU-SIGMARED, variant: legacy}
-- {dataset: CHORUS_CC_NOTFIXED_PB_NB-SIGMARED, variant: legacy}
-- {dataset: NUTEV_CC_NOTFIXED_FE_NU-SIGMARED, cfac: [MAS], variant: legacy}
-- {dataset: NUTEV_CC_NOTFIXED_FE_NB-SIGMARED, cfac: [MAS], variant: legacy}
-- {dataset: DYE866_Z0_800GEV_DW_RATIO_PDXSECRATIO}
-- {dataset: DYE605_Z0_38P8GEV_DW_PXSEC}
-- {dataset: DYE906_Z0_120GEV_DW_PDXSECRATIO}
+- {dataset: NMC_NC_NOTFIXED_EM-F2, variant: nucl}
+- {dataset: SLAC_NC_NOTFIXED_D_EM-F2, variant: nucl}
+- {dataset: BCDMS_NC_NOTFIXED_D_EM-F2, variant: nucl}
+- {dataset: CHORUS_CC_NOTFIXED_PB_NU-SIGMARED, variant: nucl}
+- {dataset: CHORUS_CC_NOTFIXED_PB_NB-SIGMARED, variant: nucl}
+- {dataset: NUTEV_CC_NOTFIXED_FE_NU-SIGMARED, cfac: [MAS], variant: nucl}
+- {dataset: NUTEV_CC_NOTFIXED_FE_NB-SIGMARED, cfac: [MAS], variant: nucl}
+- {dataset: DYE866_Z0_800GEV_DW_RATIO_PDXSECRATIO, variant: nucl}
+- {dataset: DYE605_Z0_38P8GEV_DW_PXSEC, variant: nucl}
+- {dataset: DYE906_Z0_120GEV_DW_PDXSECRATIO, variant: nucl}
 
 diagonal_frac: 0.75
 
