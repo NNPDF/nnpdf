@@ -39,6 +39,7 @@ def _add_production_options(parser):
         default=None,
         help="ev_op_iterations for the EXA theory. Overrides the settings given in the theory card.",
     )
+    parser.add_argument("--invexa", action="store_true", help="Use exact inversion method (default is expanded)")
 
 
 def construct_eko_parser(subparsers):
@@ -175,7 +176,8 @@ def main():
         }
         if args.ev_op_iterations is not None:
             op_card_info["configs"]["ev_op_iterations"] = args.ev_op_iterations
-
+        if not args.invexa:
+            op_card_info["configs"]["inversion_method"] = "expanded"
         if args.actions == "produce_eko":
             tcard, opcard = eko_utils.construct_eko_cards(
                 nnpdf_theory, x_grid, op_card_info, theory_card_info, args.legacy40
