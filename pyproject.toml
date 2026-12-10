@@ -60,7 +60,7 @@ vp-nuclearcovmat = "validphys.theorycovariance.nuclear_covmat:main"
 
 [tool.poetry.dependencies]
 # Generic dependencies (i.e., validphys)
-python = ">=3.9"
+python = ">=3.11"
 matplotlib = "^3.9"
 pineappl = "^1.0.0"
 pandas = "*"
@@ -75,7 +75,7 @@ psutil = "*"
 tensorflow = "*"
 keras = "^3.1"
 tensorboard = "*" # keras requires tensorboard but some versions are missing the dependency
-eko = "^0.15.3"
+eko = "^0.15.7"
 joblib = "*"
 seaborn = "*"
 # Hyperopt
