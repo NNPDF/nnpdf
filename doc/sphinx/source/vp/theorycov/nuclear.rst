@@ -17,9 +17,9 @@ to the fit as a user covariance matrix (see :ref:`below <nuclear-in-fit>`).
 Definition
 ----------
 
-For each data point :math:`i` on a nuclear target :math:`N`, and for each replica
-:math:`n = 1, \dots, N_{\rm rep}` of the PDF set chosen for that target, the
-shift with respect to the free-proton prediction is
+For each data point :math:`i` on a nuclear target :math:`N`, and for each
+replica :math:`n = 1, \dots, N_{\rm rep}` of the PDF set chosen for that
+target, the shift with respect to the free-proton prediction is
 
 .. math::
 
@@ -42,14 +42,17 @@ correction and for its uncertainty.
 Nuclear PDFs
 ------------
 
-As in NNPDF4.0:
+Following the NNPDF4.0 procedure:
 
 * **Heavy nuclei** (CHORUS on Pb, NuTeV on Fe, E605 on Cu) use the replicas of
-  nNNPDF3.0 :cite:p:`AbdulKhalek:2022fyi`, with ``--proton-pdf`` as reference.
+  nNNPDF3.0 :cite:p:`AbdulKhalek:2022fyi`. The reference proton
+  (``--proton-pdf``) is by default the free proton of nNNPDF3.0,
+  ``nNNPDF30_nlo_as_0118_p``, for consistency with the nuclear sets.
 * **Deuteron** (SLAC, BCDMS, NMC :math:`d/p`, E866, E906) uses a self-determined
-  deuteron PDF, i.e. a fit to deuteron data only (``--deuteron-pdf``). The
-  reference proton is ``--deuteron-reference``, by default the same as
-  ``--proton-pdf``. In NNPDF4.0 the deuteron fit was ``210525-ern-002``.
+  deuteron PDF, i.e. a fit to deuteron data only (``--deuteron-pdf``),
+  by default the NNPDF4.0 deuteron fit ``210525-ern-002``. The reference proton
+  (``--deuteron-reference``) is by default ``210219-01-rs-nnpdf40-baseline``,
+  the proton fit used with it in NNPDF4.0.
 
 .. warning::
    The FK tables of nuclear targets take a PDF in the *proton* convention and
@@ -108,12 +111,11 @@ The script checks this and stops if it finds them.
 .. code:: bash
 
    vp-nuclearcovmat --runcard fit.yml \
-       --deuteron-pdf 210525-ern-002 \
-       --proton-pdf NNPDF40_mhou_as_01180 \
-       --output nuclear_covmat.csv --save-nuisances --download
+       [--output nuclear_covmat.csv --download]
 
 (or ``python -m validphys.theorycovariance.nuclear_covmat`` with the same
-arguments). Only the datasets of the runcard affected by nuclear effects are
+arguments), which uses the default PDF sets described above. Only the datasets
+of the runcard affected by nuclear effects are
 used; all other datasets are ignored. The main options are:
 
 .. list-table::
@@ -125,13 +127,13 @@ used; all other datasets are ignored. The main options are:
    * - ``--runcard``
      - fit runcard providing datasets, variants, theory ID, cuts and C-factors
    * - ``--proton-pdf``
-     - reference proton PDF for heavy nuclei (central member)
+     - reference proton PDF for heavy nuclei, central member (default ``nNNPDF30_nlo_as_0118_p``)
    * - ``--npdf-family``
      - nuclear PDF family for heavy nuclei (default ``nNNPDF30_nlo_as_0118``)
    * - ``--deuteron-pdf``
-     - self-determined deuteron PDF (required if the runcard has deuteron data)
+     - self-determined deuteron PDF (default ``210525-ern-002``)
    * - ``--deuteron-reference``
-     - reference proton PDF for the deuteron (default: ``--proton-pdf``)
+     - reference proton PDF for the deuteron, dentral member (default: ``210219-01-rs-nnpdf40-baseline``)
    * - ``--save-nuisances``
      - also write the nuisance vectors :math:`\beta`
    * - ``--target-slot DATASET=1|2``

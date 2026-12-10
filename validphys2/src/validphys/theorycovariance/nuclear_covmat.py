@@ -64,7 +64,7 @@ otherwise the uncertainty is double counted; the script stops if it finds them.
 Usage
 -----
     python nuclear_covmat.py --runcard my_fit.yml \\
-        --deuteron-pdf <deuteron fit> [--deuteron-reference <proton fit>] \\
+        [--deuteron-pdf <deuteron fit>] [--deuteron-reference <proton fit>] \\
         [--proton-pdf <proton fit>] [--output nuclear_covmat.csv] \\
         [--save-nuisances] [--download]
 """
@@ -84,6 +84,13 @@ log = logging.getLogger("nuclear_covmat")
 # --------------------------------------------------------------------------- #
 #  Configuration                                                              #
 # --------------------------------------------------------------------------- #
+
+#: Default PDF sets: nNNPDF3.0 with its own free proton for heavy nuclei, and the
+#: NNPDF4.0 deuteron fit with the proton fit it was paired with for the deuteron
+DEFAULT_NPDF_FAMILY = "nNNPDF30_nlo_as_0118"
+DEFAULT_PROTON_PDF = "nNNPDF30_nlo_as_0118_p"
+DEFAULT_DEUTERON_PDF = "210525-ern-002"
+DEFAULT_DEUTERON_REFERENCE = "210219-01-rs-nnpdf40-baseline"
 
 #: nNNPDF3.0 bound-proton suffix of every heavy nucleus
 HEAVY_NUCLEI = {"Pb208": "p_Pb208", "Fe56": "p_Fe56", "Cu64": "p_Cu64"}
@@ -288,7 +295,7 @@ def dataset_predictions(
                     raise RuntimeError(
                         f"{name}: no isoscalar slot found for a deuteron target "
                         f"(slot1={s1:.3e}, slot2={s2:.3e}). Check the FK table; use "
-                       "--isospin-tol to accept a known, small violation."
+                        "--isospin-tol to accept a known, small violation."
                     )
                 record["target_slot"] = "both (deuteron fit)"
                 gn = grid(nuclear_pdf, fk)
@@ -552,14 +559,17 @@ def main(argv=None):
     )
     parser.add_argument("--runcard", required=True, help="n3fit runcard (datasets, theory, cuts)")
     parser.add_argument("--output", default="nuclear_covmat.csv")
-    parser.add_argument("--proton-pdf", default="nNNPDF30_nlo_as_0118_p",
-                        help="reference proton PDF (central member) for heavy nuclei")
-    parser.add_argument("--npdf-family", default="nNNPDF30_nlo_as_0118",
-                        help="nuclear PDF family for heavy nuclei (bound-proton sets)")
-    parser.add_argument("--deuteron-pdf", default="210525-ern-002",
-                        help="self-determined deuteron PDF set (required with deuteron data)")
-    parser.add_argument("--deuteron-reference", default="210219-01-rs-nnpdf40-baseline",
-                        help="reference proton PDF for the deuteron [default: --proton-pdf]")
+    parser.add_argument("--proton-pdf", default=DEFAULT_PROTON_PDF,
+                        help="reference proton PDF (central member) for heavy nuclei "
+                        f"[default: {DEFAULT_PROTON_PDF}]")
+    parser.add_argument("--npdf-family", default=DEFAULT_NPDF_FAMILY,
+                        help="nuclear PDF family for heavy nuclei (bound-proton sets) "
+                        f"[default: {DEFAULT_NPDF_FAMILY}]")
+    parser.add_argument("--deuteron-pdf", default=DEFAULT_DEUTERON_PDF,
+                        help=f"self-determined deuteron PDF set [default: {DEFAULT_DEUTERON_PDF}]")
+    parser.add_argument("--deuteron-reference", default=DEFAULT_DEUTERON_REFERENCE,
+                        help="reference proton PDF for the deuteron "
+                        f"[default: {DEFAULT_DEUTERON_REFERENCE}]")
     parser.add_argument("--save-nuisances", action="store_true",
                         help="also write the nuisance vectors beta (S = beta beta^T)")
     parser.add_argument("--datasets", nargs="*", help="restrict to these runcard dataset names")
@@ -577,4 +587,3 @@ def main(argv=None):
 
 if __name__ == "__main__":
     main()
-

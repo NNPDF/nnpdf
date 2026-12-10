@@ -33,8 +33,11 @@ NREP = 40
 NDREP = 30
 ISO = np.array([-1.0 if str(f) in ("V3", "T3") else 1.0 for f in FK_FLAVOURS])
 HEAVY = ("Pb208", "Fe56", "Cu64")
-PROTON = "NNPDF40_mhou_as_01180"
-DEUTERON_FIT = "deuteron_fit"
+# the script's default PDFs, and alternative ones passed explicitly on the command line
+PROTON = nc.DEFAULT_PROTON_PDF
+DEUTERON_FIT = nc.DEFAULT_DEUTERON_PDF
+DEUTERON_REF = nc.DEFAULT_DEUTERON_REFERENCE
+ALT_PROTON, ALT_DEUTERON_FIT, ALT_DEUTERON_REF = "alt_proton", "alt_deuteron_fit", "alt_proton_fit"
 
 
 # --------------------------------------------------------------------------- #
@@ -58,12 +61,15 @@ def _make_pdfs():
         return _with_mean(p0 * (1 + scale * rng.normal(size=(n, NF, NX, 1))))
 
     return {
-        PROTON: fit(NREP, 0.02),
-        "nNNPDF30_nlo_as_0118_p_Pb208": _with_mean(bound(0.05)),
-        "nNNPDF30_nlo_as_0118_p_Fe56": _with_mean(bound(0.08)),
-        "nNNPDF30_nlo_as_0118_p_Cu64": _with_mean(bound(0.03)),
+        PROTON: _with_mean(common),
+        ALT_PROTON: fit(NREP, 0.02),
+        f"{nc.DEFAULT_NPDF_FAMILY}_p_Pb208": _with_mean(bound(0.05)),
+        f"{nc.DEFAULT_NPDF_FAMILY}_p_Fe56": _with_mean(bound(0.08)),
+        f"{nc.DEFAULT_NPDF_FAMILY}_p_Cu64": _with_mean(bound(0.03)),        
         DEUTERON_FIT: fit(NDREP, 0.01),
-        "proton_fit": fit(NDREP, 0.01),
+        DEUTERON_REF: fit(NDREP, 0.01),
+        ALT_DEUTERON_FIT: fit(NDREP, 0.015),
+        ALT_DEUTERON_REF: fit(NDREP, 0.01),
     }
 
 
@@ -227,8 +233,8 @@ def ref_central(ds, pdf):
     return pd.DataFrame(np.asarray(OP[ds.op.upper()](*vals)))
 
 
-def expected_delta(ds, nucleus, proton, dref):
-    npdf, ref = (DEUTERON_FIT, dref) if nucleus == "D2" else (f"nNNPDF30_nlo_as_0118_p_{nucleus}", proton)
+def expected_delta(ds, nucleus, proton, dpdf, dref):
+    npdf, ref = (dpdf, dref) if nucleus == "D2" else (f"{nc.DEFAULT_NPDF_FAMILY}_p_{nucleus}", proton)
     gn, gr = PDFS[npdf], PDFS[ref][:1]
     fks = [s.fk for s in ds.fkspecs]
     if ds.name.startswith("DYE605"):  # free proton beam (slot 1), Cu target (slot 2)
@@ -244,7 +250,7 @@ def expected_delta(ds, nucleus, proton, dref):
     return tn[:, 1:] - tp
 
 
-def expected_cov(datasets, proton, dref):
+def expected_cov(datasets, proton, dpdf, dref):
     order = [*HEAVY, "D2"]
     names = [d["dataset"] for d in yaml.safe_load(RUNCARD)["dataset_inputs"] if d["dataset"] in nc.DATASET_TARGETS]
     names = sorted(names, key=lambda n: order.index(nc.DATASET_TARGETS[n]))
@@ -252,7 +258,7 @@ def expected_cov(datasets, proton, dref):
     cov = np.zeros((len(nucs), len(nucs)))
     for block in (HEAVY, ("D2",)):  # heavy nuclei correlated together, deuteron apart
         deltas = [
-            expected_delta(datasets[n], nc.DATASET_TARGETS[n], proton, dref)
+            expected_delta(datasets[n], nc.DATASET_TARGETS[n], proton, dpdf, dref)
             for n in names
             if nc.DATASET_TARGETS[n] in block
         ]
@@ -298,11 +304,21 @@ def env(tmp_path, monkeypatch):
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("dref", [None, "proton_fit"])
-def test_covmat_matches_reference(env, dref):
-    extra = ["--deuteron-pdf", DEUTERON_FIT] + (["--deuteron-reference", dref] if dref else [])
-    df = env.run(*extra)
-    expected, names = expected_cov(env.datasets, PROTON, dref or PROTON)
+@pytest.mark.parametrize(
+    "args, proton, dpdf, dref",
+    [
+        ([], PROTON, DEUTERON_FIT, DEUTERON_REF),  # defaults
+        (
+            ["--proton-pdf", ALT_PROTON, "--deuteron-pdf", ALT_DEUTERON_FIT,
+             "--deuteron-reference", ALT_DEUTERON_REF],
+            ALT_PROTON, ALT_DEUTERON_FIT, ALT_DEUTERON_REF,
+        ),
+    ],
+    ids=["defaults", "explicit"],
+)
+def test_covmat_matches_reference(env, args, proton, dpdf, dref):
+    df = env.run(*args)
+    expected, names = expected_cov(env.datasets, proton, dpdf, dref)
     assert list(dict.fromkeys(df.index.get_level_values("dataset"))) == names
     np.testing.assert_allclose(df.to_numpy(), expected, rtol=1e-9, atol=1e-10 * np.abs(expected).max())
 
@@ -311,7 +327,7 @@ def test_covmat_matches_reference(env, dref):
 
 
 def test_correlation_blocks(env):
-    df = env.run("--deuteron-pdf", DEUTERON_FIT, "--deuteron-reference", "proton_fit")
+    df = env.run()
     names = df.index.get_level_values("dataset")
     heavy = names.isin([d for d, t in nc.DATASET_TARGETS.items() if t in HEAVY])
     assert np.all(df.to_numpy()[np.ix_(heavy, ~heavy)] == 0)
@@ -319,16 +335,12 @@ def test_correlation_blocks(env):
     assert np.all(df.to_numpy()[np.ix_(chorus, nutev)] != 0)
     setup = yaml.safe_load((env.tmp_path / "nuclear_covmat_setup.yaml").read_text())
     assert setup["correlated_blocks"] == ["Pb208+Fe56+Cu64", "D2"]
-    assert setup["nuclei"]["D2"] == {"pdf": DEUTERON_FIT, "reference": "proton_fit"}
-
-
-def test_missing_deuteron_pdf(env):
-    with pytest.raises(SystemExit, match="--deuteron-pdf"):
-        env.run()
+    assert setup["nuclei"]["D2"] == {"pdf": DEUTERON_FIT, "reference": DEUTERON_REF}
+    assert setup["nuclei"]["Pb208"] == {"pdf": f"{nc.DEFAULT_NPDF_FAMILY}_p_Pb208", "reference": PROTON}
 
 
 def test_cut_indices_and_diagnostics(env):
-    df = env.run("--deuteron-pdf", DEUTERON_FIT)
+    df = env.run()
     ids = df.xs("CHORUS_CC_NOTFIXED_PB_NU-SIGMARED", level="dataset").index.get_level_values("id")
     assert ids.tolist() == [0, 1, 2, 4, 5, 8, 9]
     diag = pd.read_csv(env.tmp_path / "nuclear_covmat_diagnostics.csv")
@@ -336,7 +348,7 @@ def test_cut_indices_and_diagnostics(env):
 
 
 def test_read_back_with_fromfile_covmat(env):
-    df = env.run("--deuteron-pdf", DEUTERON_FIT)
+    df = env.run()
     # the fit uses stricter cuts on CHORUS nu and contains HERA, which is not in the file
     groups = {}
     for name, ds in env.datasets.items():
@@ -358,18 +370,18 @@ def test_read_back_with_fromfile_covmat(env):
 def test_double_counting_is_detected(env):
     env.datasets["NUTEV_CC_NOTFIXED_FE_NU-SIGMARED"].commondata = Commondata(4, "DIS CC", nuclear_sys=True)
     with pytest.raises(SystemExit, match="double count"):
-        env.run("--deuteron-pdf", DEUTERON_FIT)
-    env.run("--deuteron-pdf", DEUTERON_FIT, "--allow-double-counting")
+        env.run()
+    env.run("--allow-double-counting")
 
 
 def test_non_isoscalar_deuteron_dis_table(env):
     env.datasets["BCDMS_NC_NOTFIXED_D_EM-F2"].fkspecs[0].fk = dis_fk(np.random.default_rng(3), 6, False)
     with pytest.raises(RuntimeError, match="not isoscalar"):
-        env.run("--deuteron-pdf", DEUTERON_FIT)
+        env.run()
 
 
 def test_non_isoscalar_deuteron_dy_table_and_tolerance(env):
     env.datasets["DYE866_Z0_800GEV_DW_RATIO_PDXSECRATIO"].fkspecs[0].fk = had_fk(np.random.default_rng(3), 3, None)
     with pytest.raises(RuntimeError, match="no isoscalar slot"):
-        env.run("--deuteron-pdf", DEUTERON_FIT)
-    env.run("--deuteron-pdf", DEUTERON_FIT, "--isospin-tol", "10")
+        env.run()
+    env.run"--isospin-tol", "10")
