@@ -1,12 +1,17 @@
 r"""Implement data form Hepdata reference, data from Fig 4,5.
 The last points for (nu and nb) for Table121 have been copied manually from the 
-legacy version of the dataset, as they are not present in the original Hepdata tables.
+legacy version of the dataset, as they are not present in the original Hepdata 
+tables. The ``nucl`` variant is the ``legacy`` variant without the 
+CHORUSISOTARGCOR uncertainty (the isoscalar target correction), which is 
+accounted for, together with all the other nuclear effects, by the nuclear 
+theory covariance matrix.
 """
 
 import pathlib
 
 import pandas as pd
 import yaml
+from nnpdf_data.filter_utils.utils import remove_uncertainties
 
 HERE = pathlib.Path(__file__).parent
 
@@ -144,3 +149,11 @@ if __name__ == "__main__":
     dfs_nu, dfs_nub = read_tables()
     write_files(dfs_nu, "nu")
     write_files(dfs_nub, "nb")
+    # ``nucl`` variant: ``legacy`` without the isoscalar target correction
+    for obs in ("NU", "NB"):
+        remove_uncertainties(
+            HERE / f"uncertainties_legacy_{obs}-SIGMARED.yaml",
+            HERE / f"uncertainties_nucl_{obs}-SIGMARED.yaml",
+            drop=lambda t: t == "CHORUSISOTARGCOR",
+        )
+        
