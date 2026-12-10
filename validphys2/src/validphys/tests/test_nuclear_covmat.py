@@ -384,4 +384,4 @@ def test_non_isoscalar_deuteron_dy_table_and_tolerance(env):
     env.datasets["DYE866_Z0_800GEV_DW_RATIO_PDXSECRATIO"].fkspecs[0].fk = had_fk(np.random.default_rng(3), 3, None)
     with pytest.raises(RuntimeError, match="no isoscalar slot"):
         env.run()
-    env.run"--isospin-tol", "10")
+    env.run("--isospin-tol", "10")
