@@ -1353,22 +1353,24 @@ class CoreConfig(configparser.Config):
         """
         if user_covmat_path is None:
             return []
-        if isinstance(user_covmat_path, str):
-            return [user_covmat_path]
+        path_types = (str, pathlib.PurePath)
+        if isinstance(user_covmat_path, path_types):
+            return [str(user_covmat_path)]        
         if not isinstance(user_covmat_path, Sequence) or not all(
-            isinstance(p, str) for p in user_covmat_path
+            isinstance(p, path_types) for p in user_covmat_path       
         ):
             raise ConfigError(
                 "`user_covmat_path` must be a path or a list of paths, "
                 f"not {user_covmat_path!r}."
             )
-        paths = list(user_covmat_path)
+        paths = [str(p) for p in user_covmat_path]
         if len(set(paths)) != len(paths):
             raise ConfigError(
                 "The same file appears more than once in `user_covmat_path`; it would "
                 "be double counted. Use `mult_factor` to rescale it instead."
             )
         return paths
+
     
     def produce_loaded_user_covmat_path(self, user_covmat_path: list = None):
         """
