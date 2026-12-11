@@ -44,9 +44,9 @@ def test_N3PDF(members, layers):
     assert ret.shape == (members, xsize, 14)
     int_numbers = integrability_numbers(n3pdf)
     if members == 1:
-        assert int_numbers.shape == (5,)
+        assert int_numbers.shape == (6,)
     else:
-        assert int_numbers.shape == (members, 5)
+        assert int_numbers.shape == (members, 6)
     assert compute_arclength(n3pdf).shape == (5,)
     # Try to get a plotting grid
     res = xplotting_grid(n3pdf, 1.6, xx)
