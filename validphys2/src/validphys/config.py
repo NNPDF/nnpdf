@@ -1413,9 +1413,11 @@ class CoreConfig(configparser.Config):
         """
         Multiplicative factors for the user covmats, given by ``mult_factor`` in the
         runcard. Returns a list with one factor per entry of ``user_covmat_path``:
+
         - if ``mult_factor`` is not provided, every factor is 1;
         - otherwise it must be a list with one factor per user covmat. A single
           number is also accepted when there is only one user covmat.
+
         For use in theorycovariance.construction.user_covmat.
         """
         paths = user_covmat_path or []
