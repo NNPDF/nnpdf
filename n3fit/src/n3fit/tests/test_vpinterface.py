@@ -8,6 +8,8 @@ import numpy as np
 
 from n3fit.model_gen import ReplicaSettings, generate_pdf_model
 from n3fit.vpinterface import N3PDF, compute_arclength, integrability_numbers
+from validphys.convolution import predictions
+from validphys.loader import Loader
 from validphys.pdfgrids import distance_grids, xplotting_grid
 
 
@@ -66,3 +68,14 @@ def test_vpinterface():
     assert distances[1].grid_values.data.shape == (1, 8, 40)
     np.testing.assert_allclose(distances[0].grid_values.data, 0.0)
     assert not np.allclose(distances[1].grid_values.data, 0.0)
+
+
+def test_predictions_not_shared():
+    ds = Loader().check_dataset(
+        "NMC_NC_NOTFIXED_P_EM-SIGMARED", theoryid=40_000_000, cuts="internal", variant="legacy"
+    )
+    pdf_1 = generate_n3pdf(members=2)
+    pdf_2 = generate_n3pdf(members=3)
+    assert pdf_1 != pdf_2
+    assert predictions(ds, pdf_1).shape[1] == 2
+    assert predictions(ds, pdf_2).shape[1] == 3
