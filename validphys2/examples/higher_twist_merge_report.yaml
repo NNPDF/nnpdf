@@ -1,0 +1,32 @@
+# Completed, postprocessed fits with saved prior covariance tables.
+# Keep the companion Markdown template alongside this runcard when copying it.
+fits:
+  - 261202-ac-01-nnpdf41-pc-500rep_iterated
+  - 261202-ac-02-nnpdf41-pc-500rep_iterated
+  - 261202-ac-03-nnpdf41-pc-500rep_iterated
+  - 261202-ac-04-nnpdf41-pc-500rep_iterated
+  - 261202-ac-05-nnpdf41-pc-500rep_iterated
+
+# Shared datasets belong to the first fit containing them.
+# Each factor scales Cpost only, not the owner's mean outer product.
+covariance_factors:
+  - pc_covariance_factor: 1.0
+  - pc_covariance_factor: 2.0
+
+# Optional ownership overrides and output subset, as in higher_twist_merge.yaml:
+# pc_dataset_owners: {DATASET_NAME: FIT_NAME}
+# pc_merge_datasets: [DATASET_NAME, ANOTHER_DATASET_NAME]
+
+meta:
+  title: Three merged power-correction covariances
+  author: NNPDF
+  keywords: [power corrections, covariance, merging]
+
+template: higher_twist_merge_report.md
+
+actions_:
+  - covariance_factors pc_merged_covmat
+  - pc_merged_prediction_covmat
+  - pc_merged_mean_shift
+  - pc_merge_dis_covmats
+  - report(main=true)

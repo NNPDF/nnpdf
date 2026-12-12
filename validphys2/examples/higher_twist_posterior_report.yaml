@@ -1,0 +1,20 @@
+# Replace with a completed, postprocessed PC-prior fit.
+# Keep the companion Markdown template alongside this runcard when copying it.
+fit: 261202-ac-01-nnpdf41-pc-500rep_iterated
+
+meta:
+  title: Power-correction posterior analysis
+  author: NNPDF
+  keywords: [power corrections, posteriors, correlations]
+
+template: higher_twist_posterior_report.md
+
+# Export the files linked from the template. report resolves its plots and
+# their dependencies, including pc_posterior_corrmat, automatically.
+actions_:
+  - pc_fit_context pc_posterior_covmat
+  - pc_fit_context pc_jet_correction_exceedance
+  - pc_fit_context pc_prediction_mean_table
+  - pc_fit_context pc_prediction_covmat_table
+  - pc_fit_context pc_posterior_cfactors
+  - report(main=true)
