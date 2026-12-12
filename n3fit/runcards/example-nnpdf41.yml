@@ -1,21 +1,21 @@
 #
 # Configuration file for n3fit
 #
-######################################################################################
-description: Runcard for the NNPDF4.1 series of fits -- last updated 29 June 2026; cuts of numerical origin lifted; 1% extra uncertainty on ZpT data removed; resummation K-factors added to ZpT data; EWK corrections added; ewk cuts lifted; no new data sets added.
+################################################################################
+description: Runcard for the NNPDF4.1 series of fits -- last updated 12 December 2026; updated version of nuclear data sets; added external nuclear covariance matrix; added HT/PC covariance matrix; updated single-inclusive jet cuts.
 
-######################################################################################
+################################################################################
 dataset_inputs:
-- {dataset: NMC_NC_NOTFIXED_EM-F2, variant: legacy_dw}
+- {dataset: NMC_NC_NOTFIXED_EM-F2, variant: nucl}
 - {dataset: NMC_NC_NOTFIXED_P_EM-SIGMARED, variant: legacy}
-- {dataset: SLAC_NC_NOTFIXED_P_EM-F2, variant: legacy_dw}
-- {dataset: SLAC_NC_NOTFIXED_D_EM-F2, variant: legacy_dw}
-- {dataset: BCDMS_NC_NOTFIXED_P_EM-F2, variant: legacy_dw}
-- {dataset: BCDMS_NC_NOTFIXED_D_EM-F2, variant: legacy_dw}
-- {dataset: CHORUS_CC_NOTFIXED_PB_NU-SIGMARED, variant: legacy_dw}
-- {dataset: CHORUS_CC_NOTFIXED_PB_NB-SIGMARED, variant: legacy_dw}
-- {dataset: NUTEV_CC_NOTFIXED_FE_NU-SIGMARED, cfac: [MAS], variant: legacy_dw}
-- {dataset: NUTEV_CC_NOTFIXED_FE_NB-SIGMARED, cfac: [MAS], variant: legacy_dw}
+- {dataset: SLAC_NC_NOTFIXED_P_EM-F2, variant: legacy}
+- {dataset: SLAC_NC_NOTFIXED_D_EM-F2, variant: nucl}
+- {dataset: BCDMS_NC_NOTFIXED_P_EM-F2, variant: legacy}
+- {dataset: BCDMS_NC_NOTFIXED_D_EM-F2, variant: nucl}
+- {dataset: CHORUS_CC_NOTFIXED_PB_NU-SIGMARED, variant: nucl}
+- {dataset: CHORUS_CC_NOTFIXED_PB_NB-SIGMARED, variant: nucl}
+- {dataset: NUTEV_CC_NOTFIXED_FE_NU-SIGMARED, cfac: [CGL], variant: nucl}
+- {dataset: NUTEV_CC_NOTFIXED_FE_NB-SIGMARED, cfac: [CGL], variant: nucl}
 - {dataset: HERA_NC_318GEV_EM-SIGMARED}
 - {dataset: HERA_NC_225GEV_EP-SIGMARED}
 - {dataset: HERA_NC_251GEV_EP-SIGMARED}
@@ -25,9 +25,10 @@ dataset_inputs:
 - {dataset: HERA_CC_318GEV_EP-SIGMARED}
 - {dataset: HERA_NC_318GEV_EAVG_CHARM-SIGMARED}
 - {dataset: HERA_NC_318GEV_EAVG_BOTTOM-SIGMARED}
-- {dataset: DYE866_Z0_800GEV_DW_RATIO_PDXSECRATIO}
+- {dataset: DYE866_Z0_800GEV_DW_RATIO_PDXSECRATIO, variant: nucl}
 - {dataset: DYE866_Z0_800GEV_PXSEC}
-- {dataset: DYE605_Z0_38P8GEV_DW_PXSEC}
+- {dataset: DYE605_Z0_38P8GEV_DW_PXSEC, variant: nucl}
+- {dataset: DYE906_Z0_120GEV_DW_PDXSECRATIO, variant: nucl}
 - {dataset: CDF_Z0_1P96TEV_ZRAP}
 - {dataset: D0_Z0_1P96TEV_ZRAP}
 - {dataset: D0_WPWM_1P96TEV_ASY}
@@ -100,6 +101,9 @@ theory:
 
 theorycovmatconfig:
   point_prescriptions: [7 point]
+  user_covmat_path:
+     - wKShkHFXQgiPlPK6IPp55g==/merged_pc_covmat.csv
+     - CwjH2k8lQj6hQm_ochEKHg==/nuclear_covmat.csv
   pdf: 260313_kl_nnpdf41_hyopt
   use_thcovmat_in_fitting: true
   use_thcovmat_in_sampling: true
@@ -177,7 +181,22 @@ added_filter_rules:
 - dataset: ATLAS_Z0J_8TEV_PT-Y
   reason: Avoid the region where resummation effects become important.
   rule: "pT >= 30"
-
+- dataset: ATLAS_1JET_7TEV_PTY-R06
+  reason: Power correction exceeds the experimental uncertainty at low pT
+  rule: not((y<0.5 and pT<=277) or (0.5<y<1.0 and pT<=252) or (1.0<y<1.5 and pT<=162))
+- dataset: ATLAS_1JET_8TEV_R06_PTY
+  reason: Power correction exceeds the experimental uncertainty at low pT
+  rule: not((y<0.5 and pT<=304) or (0.5<y<1.0 and pT<=277) or (1.0<y<1.5 and pT<=277) or (1.5<y<2.0 and pT<=228) or (2.0<y<2.5 and pT<=183) or (y>2.5 and pT<=108))
+- dataset: CMS_1JET_7TEV_R07-PTY
+  reason: Power correction exceeds the experimental uncertainty at low pT
+  rule: not((y<0.5 and pT<=286) or (0.5<y<1.0 and pT<=286) or (1.0<y<1.5 and pT<=258.5) or (1.5<y<2.0 and pT<=185))
+- dataset: CMS_1JET_8TEV_PTY
+  reason: Power correction exceeds the experimental uncertainty at low pT
+  rule: not((y<0.5 and pT<=412.5) or (0.5<y<1.0 and pT<=412.5) or (1.0<y<1.5 and pT<=412.5) or (1.5<y<2.0 and pT<=315) or (2.0<y<2.5 and pT<=258.5) or (y>2.5 and pT<=143))
+- dataset: CMS_1JET_13TEV_DIF_PT-Y-R07
+  reason: Power correction exceeds the experimental uncertainty at low pT
+  rule: not((y<0.5 and pT<=362.5) or (0.5<y<1.0 and pT<=362.5) or (1.0<y<1.5 and pT<=362.5) or (1.5<y<2.0 and pT<=301))
+  
 ################################################################################
 debug: false
 maxcores: 16
