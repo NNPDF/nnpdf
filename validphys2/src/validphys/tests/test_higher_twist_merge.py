@@ -1,4 +1,4 @@
-"""Dataset ownership and conditional Gaussian PC posterior transport."""
+"""Dataset ownership and independent effective PC error blocks."""
 
 from types import SimpleNamespace
 
@@ -115,48 +115,33 @@ def test_independent_merge_preserves_owned_blocks(inputs, factor):
     assert_allclose(result.mean, mean)
     assert_allclose(result.covariance, covariance)
     output = API.pc_merged_covmat(pc_merged_posterior=result, pc_covariance_factor=factor)
-    assert_allclose(output, factor * covariance + np.outer(mean, mean))
-    assert_allclose(output.iloc[:5, 5:], np.outer(mean[:5], mean[5:]))
+    effective_blocks = [
+        factor * cov + np.outer(mu, mu) for cov, mu in zip(expected_cov, expected_mean)
+    ]
+    assert_allclose(output, block_diag(*effective_blocks))
+    assert np.count_nonzero(output.iloc[:5, 5:]) == 0
+    assert np.count_nonzero(output.iloc[5:7, 7:]) == 0
+    # Shared DIS appears once, and its same-owner DIS--jet entries survive.
+    assert np.any(output.iloc[:2, 2:4].to_numpy() != 0)
+    assert_allclose(np.diag(output), factor * np.diag(covariance) + mean**2)
+    assert output.index.equals(result.mean.index)
+    assert output.columns.equals(result.mean.index)
     assert list(result.owners) == ["reference"] * 5 + ["sector2"] * 2 + ["sector3"] * 2
     assert result.mean.index.droplevel(0).is_unique
     assert np.linalg.eigvalsh(output).min() > -1e-10
+    # Forming the effective error must not change the saved posterior or its mean.
+    assert_allclose(result.mean, mean)
+    assert_allclose(result.covariance, covariance)
 
 
-def test_conditional_merge_matches_explicit_joint_gaussian(inputs):
-    result = API.pc_merged_posterior(pc_merge_inputs=inputs, pc_merge_method="conditional")
-    dcov = inputs[0].posterior.covariance.to_numpy()[:2, :2]
-    dmean = inputs[0].posterior.mean.to_numpy()[:2]
-    regressions, residuals, means, responses = [], [], [], []
-    for n, item in enumerate(inputs):
-        covariance = item.posterior.covariance.to_numpy()
-        regression = covariance[3:, :2] @ np.linalg.inv(covariance[:2, :2])
-        regressions.append(regression)
-        residuals.append(covariance[3:, 3:] - regression @ covariance[:2, 3:])
-        means.append(
-            item.posterior.mean.to_numpy()[3:]
-            + regression @ (dmean - item.posterior.mean.to_numpy()[:2])
-        )
-        responses.append(
-            item.shifts.to_numpy()[:, [0, 1, 3, 4]] if n == 0 else item.shifts.to_numpy()[2:4, 3:]
-        )
-    transform = np.eye(8)
-    transform[2:, :2] = np.vstack(regressions)
-    joint = transform @ block_diag(dcov, *residuals) @ transform.T
-    response = block_diag(*responses)
-    assert_allclose(result.covariance, response @ joint @ response.T, atol=1e-13)
-    # Reference block is unchanged, including its DIS--jet correlations.
-    original = pc.pc_prediction_covmat(inputs[0].posterior, inputs[0].shifts)
-    assert_allclose(result.covariance.iloc[:5, :5], original, atol=1e-13)
-    # Means are physical node-response projections of the transported means.
-    node_responses = [inputs[0].datasets[:, [0, 1, 3, 4]]] + [
-        i.datasets[2:4, 3:] for i in inputs[1:]
-    ]
-    assert_allclose(result.mean, block_diag(*node_responses) @ np.concatenate([dmean, *means]))
-    assert np.linalg.eigvalsh(result.covariance).min() > -1e-10
-    assert np.any(result.covariance.iloc[:2, 5:].to_numpy() != 0)
+def test_covariance_factor_scales_only_centred_blocks(inputs):
+    posterior = merge.pc_merged_posterior(inputs)
+    one = merge.pc_merged_covmat(posterior, pc_covariance_factor=1)
+    two = merge.pc_merged_covmat(posterior, pc_covariance_factor=2)
+    assert_allclose(two - one, posterior.covariance)
 
 
-def test_factorised_transport_keeps_full_combination_covariance():
+def test_factorised_merge_keeps_full_combination_covariance(inputs):
     item = _fit(
         "dijets",
         [1, 2],
@@ -166,49 +151,34 @@ def test_factorised_transport_keeps_full_combination_covariance():
         [1, 2, -1, 0],
         factorised=True,
     )
-    reference = _fit(
-        "reference", [-1, 1], [[1, 0.2], [0.2, 3]], np.zeros((2, 2)), np.eye(2), [0, 0]
-    )
-    result, residual, gain, dd = merge._conditional_transport(item, reference)
+    inputs.append(item)
+    posterior = merge.pc_merged_posterior(inputs)
+    matrix = merge.pc_merged_covmat(posterior, pc_covariance_factor=1)
     assert np.linalg.matrix_rank(item.basis) < item.basis.shape[1]
-    # Transporting combinations and then projecting gives the direct node conditional.
+    index = item.shifts.index[2:4]
+    beta = item.shifts.loc[index].to_numpy()
     nodes = pc.pc_posterior(item.posterior, item.basis)
-    cov = nodes.covariance.to_numpy()
-    regression = cov[:, :2] @ np.linalg.inv(cov[:2, :2])
-    expected = cov - regression @ cov[:2, :] + regression @ dd @ regression.T
-    assert_allclose(pc.pc_posterior(result, item.basis).covariance, expected, atol=1e-13)
-    assert_allclose(
-        item.basis.to_numpy() @ result.mean,
-        nodes.mean
-        + regression
-        @ (reference.posterior.mean.iloc[:2].to_numpy() - item.posterior.mean.iloc[:2].to_numpy()),
-        atol=1e-13,
+    mean = (item.datasets @ nodes.mean)[2:4]
+    expected = beta @ item.posterior.covariance.to_numpy() @ beta.T + np.outer(mean, mean)
+    assert_allclose(matrix.loc[index, index], expected)
+    assert np.count_nonzero(matrix.loc[index, inputs[0].shifts.index]) == 0
+
+
+def test_effective_blocks_follow_owner_labels_after_reordering(inputs):
+    posterior = merge.pc_merged_posterior(inputs)
+    expected = merge.pc_merged_covmat(posterior)
+    order = [5, 0, 7, 1, 8, 2, 6, 3, 4]
+    reordered = posterior._replace(
+        mean=posterior.mean.iloc[order],
+        covariance=posterior.covariance.iloc[order, order],
+        owners=posterior.owners.iloc[order],
     )
-    same, _, _, _ = merge._conditional_transport(item, item)
-    assert_allclose(
-        pc.pc_prediction_covmat(same, item.shifts),
-        pc.pc_prediction_covmat(item.posterior, item.shifts),
-        atol=1e-13,
-    )
-    assert np.linalg.eigvalsh(residual).min() > -1e-12
+    pd.testing.assert_frame_equal(merge.pc_merged_covmat(reordered), expected.iloc[order, order])
 
 
-def test_conditional_equals_independent_when_dis_cross_covariances_vanish(inputs):
-    items = []
-    for item in inputs:
-        covariance = item.posterior.covariance.copy()
-        covariance.iloc[:3, 3:] = 0
-        covariance.iloc[3:, :3] = 0
-        items.append(item._replace(posterior=item.posterior._replace(covariance=covariance)))
-    independent = merge.pc_merged_posterior(items)
-    conditional = merge.pc_merged_posterior(items, "conditional")
-    assert_allclose(conditional.mean, independent.mean)
-    assert_allclose(conditional.covariance, independent.covariance, atol=1e-13)
-
-
-def test_ownership_reference_selection_and_subset(inputs):
+def test_ownership_fit_order_and_subset(inputs):
     result = merge.pc_merged_posterior(
-        inputs, pc_merge_reference="sector2", pc_merge_datasets=["DIS", "sector3"]
+        [inputs[1], inputs[0], inputs[2]], pc_merge_datasets=["DIS", "sector3"]
     )
     assert list(result.owners) == ["sector2", "sector2", "sector3", "sector3"]
     assert list(result.mean.index.get_level_values("id")) == [2, 7, 5, 9]
@@ -218,10 +188,8 @@ def test_ownership_reference_selection_and_subset(inputs):
     assert set(result.owners) == {"sector3"}
     for kwargs, match in (
         ({"pc_dataset_owners": {"DIS": "missing"}}, "not available"),
-        ({"pc_merge_reference": "missing"}, "reference fit"),
         ({"pc_merge_datasets": ["unknown"]}, "unavailable"),
         ({"pc_merge_datasets": []}, "No owned"),
-        ({"pc_merge_method": "conditional", "pc_dataset_owners": {"DIS": "sector2"}}, "all DIS"),
     ):
         with pytest.raises(CheckError, match=match):
             merge.pc_merged_posterior(inputs, **kwargs)
@@ -230,17 +198,17 @@ def test_ownership_reference_selection_and_subset(inputs):
 def test_dis_alignment_and_fixed_nodes(inputs):
     reference, item = inputs[:2]
     reordered = item._replace(basis=item.basis.iloc[::-1])
-    expected = merge._conditional_transport(item, reference)[0]
-    actual = merge._conditional_transport(reordered, reference)[0]
-    assert_allclose(actual.mean, expected.mean)
-    assert_allclose(actual.covariance, expected.covariance)
+    _, expected_mean, expected_cov = merge._dis_posterior(item, reference)
+    _, actual_mean, actual_cov = merge._dis_posterior(reordered, reference)
+    assert_allclose(actual_mean, expected_mean)
+    assert_allclose(actual_cov, expected_cov)
     for par, match in (
         ({"nodes": [0, 0.4, 1], "yshift": [1, 1, 0]}, "positions differ"),
         ({"nodes": [0, 0.5, 1], "yshift": [1, 1, 1]}, "Fixed DIS nodes differ"),
     ):
         changed = item._replace(parameters={**item.parameters, "f2p": par})
         with pytest.raises(CheckError, match=match):
-            merge._conditional_transport(changed, reference)
+            merge._dis_posterior(changed, reference)
     comparison = merge.pc_merge_dis_comparison(inputs)
     assert_allclose(comparison.loc["reference", "difference_over_combined_std"], 0)
     assert_allclose(comparison.loc[("sector2", "f2p", "f2p(2)"), "std"], 0)
@@ -257,9 +225,9 @@ def test_invalid_factor_is_rejected_before_execution(factor):
         API.pc_merged_covmat(pc_merged_posterior=None, pc_covariance_factor=factor)
 
 
-def test_invalid_merge_method_is_rejected():
-    with pytest.raises(ResourceError, match="pc_merge_method"):
-        API.pc_merged_posterior(pc_merge_inputs=[], pc_merge_method="other")
+def test_empty_merge_is_rejected():
+    with pytest.raises(CheckError, match="at least one fit"):
+        merge.pc_merged_posterior([])
 
 
 def test_nested_fit_resolution_preserves_environment():
@@ -267,14 +235,17 @@ def test_nested_fit_resolution_preserves_environment():
     assert API.pc_merge_api().loadedenv is API.loadedenv
 
 
-@pytest.mark.parametrize("method", ["independent", "conditional"])
-def test_merged_heatmaps_show_dataset_labels_in_export_order(inputs, method):
-    posterior = merge.pc_merged_posterior(inputs, pc_merge_method=method)
-    matrix = merge.pc_merged_covmat(posterior, pc_covariance_factor=3)
+@pytest.mark.parametrize("centred", [False, True])
+def test_merged_heatmaps_show_dataset_labels_in_export_order(inputs, centred):
+    posterior = merge.pc_merged_posterior(inputs)
+    resource = "pc_merged_prediction_covmat" if centred else "pc_merged_covmat"
+    matrix = getattr(API, resource)(pc_merged_posterior=posterior, pc_covariance_factor=3)
+    if centred:
+        assert_allclose(matrix, posterior.covariance)
     active = np.diag(matrix) > 0
     expected = matrix.loc[active, active]
-    covfig = API.plot_pc_merged_covmat(pc_merged_covmat=matrix)
-    corrfig = API.plot_pc_merged_corrmat(pc_merged_covmat=matrix)
+    covfig = getattr(API, f"plot_{resource}")(**{resource: matrix})
+    corrfig = getattr(API, f"plot_{resource.replace('covmat', 'corrmat')}")(**{resource: matrix})
     try:
         assert_allclose(covfig.axes[0].images[0].get_array(), expected)
         assert_allclose(
@@ -292,7 +263,7 @@ def test_merged_heatmaps_show_dataset_labels_in_export_order(inputs, method):
         plt.close(corrfig)
     # A valid zero error model must still render, rather than fail on empty axes/log bounds.
     zero = matrix * 0
-    fig = merge.plot_pc_merged_covmat(zero)
+    fig = getattr(API, f"plot_{resource}")(**{resource: zero})
     try:
         fig.canvas.draw()
         assert_allclose(fig.axes[0].images[0].get_array(), zero)

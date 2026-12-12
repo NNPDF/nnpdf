@@ -1,4 +1,4 @@
-"""Merge dataset-owned PC determinations, independently or conditional on DIS."""
+"""Merge complete dataset-owned PC error matrices into independent blocks."""
 
 from collections import namedtuple
 import logging
@@ -6,10 +6,9 @@ import logging
 from matplotlib.colors import Normalize, SymLogNorm
 import numpy as np
 import pandas as pd
-from scipy.linalg import cho_factor, cho_solve
 
 from reportengine import collect
-from reportengine.checks import check, make_argcheck
+from reportengine.checks import check
 from reportengine.figure import figure
 from reportengine.table import table
 from validphys import plotutils
@@ -61,19 +60,15 @@ def pc_merge_inputs(fits, pc_merge_api):
     return inputs
 
 
-def _reference(inputs, name):
+def _reference(inputs):
     check(len(inputs) > 0, "Provide at least one fit to merge.")
-    if name is None:
-        return inputs[0]
-    matches = [item for item in inputs if item.name == name]
-    check(len(matches) == 1, f"Unknown or repeated reference fit: {name}.")
-    return matches[0]
+    return inputs[0]
 
 
 def _dis_basis(item, reference):
     """Align physical DIS nodes, allowing different widths but identical fixed nodes."""
     names = [name for name in _DIS_PARAMETERS if name in reference.parameters]
-    check(names, "The conditional merge needs DIS PC parameters in the reference fit.")
+    check(names, "The DIS comparison needs DIS PC parameters in the first fit.")
     check(
         set(names) == set(_DIS_PARAMETERS).intersection(item.parameters),
         f"DIS parameter types differ between {item.name} and {reference.name}.",
@@ -97,54 +92,12 @@ def _dis_posterior(item, reference):
     return basis, basis @ item.posterior.mean, basis @ item.posterior.covariance @ basis.T
 
 
-def _conditional_transport(item, reference):
-    """Keep p(z_k | theta_D), replacing its DIS marginal by the reference one.
-
-    z_k are the original shift-combination coefficients. This also retains
-    the factorised-dijet modes lost by projection onto factor-node parameters.
-    Remove exactly fixed DIS nodes before solving the conditional regression.
-    """
-    basis, mean_d, cov_d = _dis_posterior(item, reference)
-    _, ref_mean, ref_cov = _dis_posterior(reference, reference)
-    active = np.any(basis.to_numpy() != 0, axis=1)
-    basis = basis.to_numpy()[active]
-    dd = cov_d.to_numpy()[np.ix_(active, active)]
-    ref_dd = ref_cov.to_numpy()[np.ix_(active, active)]
-    covariance = item.posterior.covariance.to_numpy()
-    cross = covariance @ basis.T
-    if active.any():
-        scale = np.sqrt(np.diag(dd))
-        check(np.all(scale > 0), f"Non-positive DIS posterior variance in {item.name}.")
-        try:
-            factor = cho_factor(dd / np.outer(scale, scale))
-        except np.linalg.LinAlgError as error:
-            check(
-                False,
-                f"DIS covariance in {item.name} is not positive definite on free nodes: {error}",
-            )
-        gain = cho_solve(factor, (cross / scale).T).T / scale
-    else:
-        gain = np.zeros((len(covariance), 0))
-    residual = covariance - gain @ cross.T
-    residual = (residual + residual.T) / 2
-    transported = residual + gain @ ref_dd @ gain.T
-    mean = item.posterior.mean.to_numpy() + gain @ (ref_mean - mean_d).to_numpy()[active]
-    posterior = pc.PCPosterior(
-        pd.Series(mean, index=item.posterior.mean.index),
-        pd.DataFrame(
-            transported, index=item.posterior.mean.index, columns=item.posterior.mean.index
-        ),
-        item.posterior.prior_covariance,
-    )
-    return posterior, residual, gain, ref_dd
-
-
-def _owned_indices(inputs, reference, overrides, selected):
-    """First occurrence owns shared datasets, with the reference considered first."""
-    ordered = [reference] + [item for item in inputs if item.name != reference.name]
-    available = {item.name: set(item.shifts.index.get_level_values("dataset")) for item in ordered}
+def _owned_indices(inputs, overrides, selected):
+    """First occurrence in the input list owns shared datasets."""
+    check(len(inputs) > 0, "Provide at least one fit to merge.")
+    available = {item.name: set(item.shifts.index.get_level_values("dataset")) for item in inputs}
     owners = {}
-    for item in ordered:
+    for item in inputs:
         for dataset in item.shifts.index.get_level_values("dataset"):
             owners.setdefault(dataset, item.name)
     check(overrides is None or isinstance(overrides, dict), "pc_dataset_owners must be a mapping.")
@@ -162,7 +115,7 @@ def _owned_indices(inputs, reference, overrides, selected):
         check(set(selected) <= owners.keys(), "pc_merge_datasets contains unavailable datasets.")
         owners = {name: owners[name] for name in selected}
     result = []
-    for item in ordered:
+    for item in inputs:
         index = item.shifts.index
         mask = [owners.get(name) == item.name for name in index.get_level_values("dataset")]
         index = index[mask]
@@ -173,55 +126,24 @@ def _owned_indices(inputs, reference, overrides, selected):
     return result
 
 
-def _check_merge_method(pc_merge_method):
-    check(
-        pc_merge_method in ("independent", "conditional"),
-        "pc_merge_method must be 'independent' or 'conditional'.",
-    )
+def pc_merged_posterior(pc_merge_inputs, pc_dataset_owners=None, pc_merge_datasets=None):
+    """Owned means and block-diagonal Cpost, before forming the effective error blocks.
 
-
-@make_argcheck(_check_merge_method)
-def pc_merged_posterior(
-    pc_merge_inputs,
-    pc_merge_method="independent",
-    pc_merge_reference=None,
-    pc_dataset_owners=None,
-    pc_merge_datasets=None,
-):
-    """Owned mean shifts and Cpost, before covariance inflation and the mean outer product.
-
-    Defaults: the first fit anchors DIS and owns every shared dataset. Optional
+    Defaults: the first fit owns every shared dataset it contains. Optional
     ownership overrides map dataset names to fit names. pc_merge_datasets
     restricts the output; otherwise the union of fitted datasets is included.
     Only the owner's fitted points are retained, with their original point IDs.
     """
-    _check_merge_method(pc_merge_method)
-    reference = _reference(pc_merge_inputs, pc_merge_reference)
-    owned = _owned_indices(pc_merge_inputs, reference, pc_dataset_owners, pc_merge_datasets)
-    means, owners, blocks, common = [], [], [], []
+    owned = _owned_indices(pc_merge_inputs, pc_dataset_owners, pc_merge_datasets)
+    means, owners, blocks = [], [], []
     for item, index in owned:
         beta = item.shifts.loc[index].to_numpy()
-        if pc_merge_method == "conditional":
-            check(
-                item.name == reference.name
-                or not any(str(group).startswith("DIS") for group in index.get_level_values(0)),
-                "In a conditional merge all DIS datasets must be owned by the reference fit.",
-            )
-            posterior, residual, gain, ref_dd = _conditional_transport(item, reference)
-            common.append(beta @ gain)
-        else:
-            posterior = item.posterior
-            residual = posterior.covariance.to_numpy()
-        nodes = pc.pc_posterior(posterior, item.basis)
+        nodes = pc.pc_posterior(item.posterior, item.basis)
         means.append(pc._prediction_mean(item.datasets, item.pdf, item.parameters, nodes, index))
         owners.append(pd.Series(item.name, index=index, name="owner"))
-        blocks.append(beta @ residual @ beta.T)
+        blocks.append(beta @ item.posterior.covariance.to_numpy() @ beta.T)
     mean, owner = pd.concat(means), pd.concat(owners)
-    if common:
-        shared = np.vstack(common)
-        covariance = shared @ ref_dd @ shared.T
-    else:
-        covariance = np.zeros((len(mean), len(mean)))
+    covariance = np.zeros((len(mean), len(mean)))
     start = 0
     for block in blocks:
         end = start + len(block)
@@ -248,10 +170,19 @@ def pc_merged_mean_shift(pc_merged_posterior):
 @table
 @pc.check_pc_covariance_factor
 def pc_merged_covmat(pc_merged_posterior, pc_covariance_factor=2.0):
-    """Export factor * Cpost_merged + dT dT.T; the factor scales only Cpost."""
-    return pc.pc_shift_covmat(
-        pc_merged_posterior.covariance, pc_merged_posterior.mean, pc_covariance_factor
-    )
+    """Export block_diag(factor * Cpost_k + dT_k dT_k.T) over dataset owners.
+
+    Means enter the uncertainty within each owner's block; the theory is not
+    shifted. Both centred and mean contributions vanish between different owners.
+    """
+    mean, covariance, owners = pc_merged_posterior
+    result = pd.DataFrame(0.0, index=mean.index, columns=mean.index)
+    for owner in owners.unique():
+        index = owners.index[owners == owner]
+        result.loc[index, index] = pc.pc_shift_covmat(
+            covariance.loc[index, index], mean.loc[index], pc_covariance_factor
+        )
+    return result
 
 
 def _plot_merged_matrix(matrix, title, norm, colorbar_label):
@@ -276,7 +207,7 @@ def _plot_merged_matrix(matrix, title, norm, colorbar_label):
 
 @figure
 def plot_pc_merged_covmat(pc_merged_covmat):
-    """Final f*Cpost + dT dT.T in prediction-unit products, on a symmetric log scale."""
+    """Final independent owner blocks in prediction-unit products, on a symmetric log scale."""
     limit = np.abs(pc_merged_covmat.to_numpy()).max() or 1.0
     return _plot_merged_matrix(
         pc_merged_covmat,
@@ -288,7 +219,7 @@ def plot_pc_merged_covmat(pc_merged_covmat):
 
 @figure
 def plot_pc_merged_corrmat(pc_merged_covmat):
-    """Correlations of the final merged error model, including the mean outer product."""
+    """Final error correlations, including mean outer products within owners only."""
     return _plot_merged_matrix(
         pc._correlation(pc_merged_covmat),
         "Merged PC correlations",
@@ -297,14 +228,37 @@ def plot_pc_merged_corrmat(pc_merged_covmat):
     )
 
 
+@figure
+def plot_pc_merged_prediction_covmat(pc_merged_prediction_covmat):
+    """Uninflated centred posterior blocks, without mean outer products."""
+    limit = np.abs(pc_merged_prediction_covmat.to_numpy()).max() or 1.0
+    return _plot_merged_matrix(
+        pc_merged_prediction_covmat,
+        "Merged centred PC posterior covariance",
+        SymLogNorm(linthresh=limit * 1e-6, vmin=-limit, vmax=limit),
+        "Covariance [product of prediction units]",
+    )
+
+
+@figure
+def plot_pc_merged_prediction_corrmat(pc_merged_prediction_covmat):
+    """Correlations of the centred posterior, without mean outer products."""
+    return _plot_merged_matrix(
+        pc._correlation(pc_merged_prediction_covmat),
+        "Merged centred PC posterior correlations",
+        Normalize(vmin=-1, vmax=1),
+        "Correlation",
+    )
+
+
 @table
-def pc_merge_dis_comparison(pc_merge_inputs, pc_merge_reference=None):
-    """Compare the input DIS node means and widths before conditional transport.
+def pc_merge_dis_comparison(pc_merge_inputs):
+    """Compare the input DIS node means and widths against the first fit.
 
     Differences in units of combined marginal errors are descriptive, not
     significance tests: all input fits share DIS measurements.
     """
-    reference = _reference(pc_merge_inputs, pc_merge_reference)
+    reference = _reference(pc_merge_inputs)
     _, ref_mean, ref_cov = _dis_posterior(reference, reference)
     ref_std = np.sqrt(np.maximum(0, np.diag(ref_cov)))
     frames = {}
@@ -328,9 +282,9 @@ def pc_merge_dis_comparison(pc_merge_inputs, pc_merge_reference=None):
 
 
 @table
-def pc_merge_dis_covmats(pc_merge_inputs, pc_merge_reference=None):
+def pc_merge_dis_covmats(pc_merge_inputs):
     """Input DIS covariance matrices, stacked by fit for compatibility checks."""
-    reference = _reference(pc_merge_inputs, pc_merge_reference)
+    reference = _reference(pc_merge_inputs)
     return pd.concat(
         {item.name: _dis_posterior(item, reference)[2] for item in pc_merge_inputs}, names=["fit"]
     )
