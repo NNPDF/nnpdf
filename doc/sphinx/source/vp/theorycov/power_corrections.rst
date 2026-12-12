@@ -354,11 +354,23 @@ Report and prediction-space uncertainties
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 For a complete HTML report, set the fit name in
-``validphys2/examples/higher_twist_posterior_report.yaml`` and run:
+``validphys2/examples/higher_twist_posterior_report.yaml``. Its companion
+``higher_twist_posterior_report.md`` contains the report template; keep both
+files together when copying the example. The default input is the completed
+500-replica fit ``261202-ac-01-nnpdf41-pc-500rep_iterated``. With the fit,
+its saved :math:`t_0` and PC-prior PDFs, and theory resources installed, run:
 
 .. code:: bash
 
     validphys validphys2/examples/higher_twist_posterior_report.yaml -o pc-report
+
+``report(main=true)`` resolves the plots and tables requested by the Markdown
+template. The other explicit actions export files linked from that template:
+the node covariance, rapidity-bin exceedance summary, prediction-space mean
+and full covariance, and central c-factor files. The parameter-correlation
+table is already a dependency of its plot and needs no separate action.
+The full prediction covariance can be large for a global fit. To omit an
+export, remove both its action and its download link from the template.
 
 Open ``pc-report/index.html``. The report includes the posterior function bands,
 the node table and parameter correlation heatmap, followed by:
@@ -510,51 +522,38 @@ Merging partitioned fits
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
 ``validphys2/examples/higher_twist_merge.yaml`` merges several PC fits into one
-labelled data-space matrix. Each dataset has one owner. By default, the first
-fit is the reference and owns all shared datasets; a dataset absent from the
-reference belongs to the first fit in the list containing it. Thus shared DIS
-is counted once, while each distinct jet sector comes from its own fit.
+labelled data-space matrix. Each dataset has one owner: by default, the first
+fit in the list containing it. Thus shared DIS is counted once, while each
+distinct jet sector comes from its own fit.
 
-What the two prescriptions do
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Independent effective error blocks
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Both methods treat the correction as an uncertainty and return
-:math:`C_{\rm merged}=fC_{\rm post}+\Delta T\Delta T^T`, where
-:math:`\Delta T` is the merged mean correction and :math:`f` scales its
-posterior covariance. The mean outer product is kept across **all** sectors.
-
-**Independent merge** (``pc_merge_method: independent``).
-Keep each owner's mean correction and posterior covariance block unchanged,
-and set posterior covariances between different fits to zero:
+The theory remains unshifted. Each owner's mean correction is included in
+its effective uncertainty, together with its centred posterior covariance.
+Restrict these quantities to the points owned by that fit, then assemble
+the complete error blocks:
 
 .. math::
 
-    C_{\rm post}=\operatorname{blockdiag}
-    (C_{{\rm post},1},\ldots,C_{{\rm post},K}).
+    C_{\rm merged}=\operatorname{blockdiag}_{a}
+    \left(f C_{{\rm post},a}+\Delta T_a\Delta T_a^T\right).
 
-Correlations within an owner's block are preserved. Different owners are
-correlated only through :math:`\Delta T\Delta T^T`; the DIS--jet posterior
-correlations measured in the non-reference fits are discarded.
+The factor :math:`f` scales only the centred posterior covariance. Each
+mean outer product is included once, **within its owner's block only**.
+Every cross-owner entry is zero in the final matrix as well as in the
+centred covariance. Valid positive-semidefinite input covariances and
+:math:`f\geq0` give a positive-semidefinite merged matrix.
 
-**DIS-conditional merge** (``pc_merge_method: conditional``).
-Use one common DIS posterior from the reference fit. For every jet sector,
-keep the relation learned in its own fit between its parameters and DIS,
-together with the residual uncertainty left when DIS is fixed. Conceptually,
-draw DIS once from the reference posterior, then draw each sector from its
-own conditional distribution given that same DIS draw. Sector residuals
-are assumed independent given DIS.
+For example, suppose fit 1 contains DIS and single-inclusive jets, while
+fit 2 contains DIS and dijets. If fit 1 owns DIS, its block includes DIS,
+single-inclusive jets and their cross-covariance. Only the dijet sub-block
+of fit 2 is retained. DIS--dijet and single-jet--dijet entries are zero;
+fit 2's retained dijet marginal is not conditioned on fit 1's DIS posterior.
 
-This induces DIS--jet correlations and jet--jet correlations mediated by
-DIS. The reference fit's block is preserved, while the other sectors' means
-and marginal uncertainties generally change to follow the reference DIS
-determination. It assumes compatible DIS determinations and transferable
-conditional relations; it does not reconstruct correlations from a joint
-fit of all sectors.
-
-In short, the independent prescription preserves the separate determinations;
-the conditional prescription makes them share one fluctuating DIS
-determination. Both include the coherent mean-shift outer product and give
-positive-semidefinite matrices for valid input covariances and :math:`f\geq0`.
+The export contains the PC contribution only. In a subsequent fit it
+replaces the original PC-prior term; experimental and other theory
+covariances must be added separately.
 
 Running and configuring a merge
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -566,9 +565,7 @@ Running and configuring a merge
       - FIT_DIS_AND_SMALL_R_JETS
       - FIT_DIS_AND_DIJETS
 
-    pc_merge_method: independent  # or conditional
     pc_covariance_factor: 2.0
-    pc_merge_reference: FIT_DIS_AND_LARGE_R_JETS  # optional; defaults to first fit
 
     actions_:
       - pc_merged_covmat
@@ -582,39 +579,69 @@ Run with ``validphys higher_twist_merge.yaml -o pc-merge``. The final table is
 records both the correction and the owner of every point.
 
 To display the merged matrix in an HTML report, use
-``validphys2/examples/higher_twist_merge_report.yaml``:
+``validphys2/examples/higher_twist_merge_report.yaml`` together with its
+companion ``higher_twist_merge_report.md``. The example lists the five
+completed ``261202-ac-01`` through ``05`` 500-replica iterated fits; replace
+``fits`` to use another set. With the input resources installed, run:
 
 .. code:: bash
 
     validphys validphys2/examples/higher_twist_merge_report.yaml -o pc-merge-report
 
-Open ``pc-merge-report/index.html``. The runcard accepts the same method,
-factor, reference, ownership and subset settings as the table-only example.
+Open ``pc-merge-report/index.html``. The runcard uses factors 1 and 2 in a
+``covariance_factors`` namespace list and exports the uninflated centred
+posterior as a third matrix. It accepts the same ownership and subset settings
+as the table-only example. It extracts the input posteriors directly from the
+fits and does not require the individual reports or their exported tables.
 The report includes:
 
-* ``plot_pc_merged_covmat``: the final
-  :math:`f C_{\rm post}+\Delta T\Delta T^T`, in products of prediction units,
+* ``plot_pc_merged_covmat``: the final independent effective error blocks,
+  in products of prediction units,
   with a symmetric logarithmic colour scale.
 * ``plot_pc_merged_corrmat``: the correlation matrix of that final error model,
-  including the mean outer product. This permits comparison across observables
+  including the within-owner mean outer products. This permits comparison across observables
   with different units; it is not the correlation matrix of :math:`C_{\rm post}`
   alone.
+* ``plot_pc_merged_prediction_covmat`` and
+  ``plot_pc_merged_prediction_corrmat``: the uninflated centred posterior
+  covariance and its correlations, without any mean outer products.
 * The input DIS comparison table and downloads of the final covariance,
   mean shifts with point owners, and input DIS covariance matrices.
 
-Both heatmaps use dataset names as axis labels and mark dataset boundaries,
+All heatmaps use dataset names as axis labels and mark dataset boundaries,
 preserving the point order of the exported matrix.
 Zero-variance points are omitted from the plots unless the entire matrix
 vanishes; the exported matrices always retain every selected point.
 
-``pc_covariance_factor`` may be any finite non-negative number. Both methods
-apply it only after forming the merged posterior covariance. The optional
-``pc_merged_prediction_covmat`` action exports that uninflated covariance.
+``pc_covariance_factor`` may be any finite non-negative number. It scales
+only the centred posterior covariance within each owner's block. The
+``pc_merged_prediction_covmat`` action exports the block-diagonal uninflated
+centred covariance, without any mean outer products.
+
+All three matrices can be reproduced in a single native ``validphys`` run:
+
+.. code:: yaml
+
+    covariance_factors:
+      - pc_covariance_factor: 1.0
+      - pc_covariance_factor: 2.0
+
+    actions_:
+      - covariance_factors pc_merged_covmat
+      - pc_merged_prediction_covmat
+      - pc_merged_mean_shift
+
+The filenames are ``tables/covariance_factors0_pc_merged_covmat.csv``,
+``tables/covariance_factors1_pc_merged_covmat.csv`` and
+``tables/pc_merged_prediction_covmat.csv``, respectively. The centred matrix
+does not depend on ``pc_covariance_factor``. The factor loop reuses the same
+per-fit posterior extractions. All three prescriptions leave the theory
+prediction unshifted.
 
 To override an owner, supply a mapping such as
 ``pc_dataset_owners: {DATASET_NAME: FIT_NAME}``. To select only part of the
 union, supply ``pc_merge_datasets: [DATASET_NAME, ANOTHER_DATASET]``. Output
-order is reference first, then the remaining fits in list order, preserving
+order follows the input fit list, preserving
 each owner's point order. The subset list does not reorder the output.
 Only the owner's fitted points are exported: cuts from different fits are
 not united, and excluded points are not extrapolated. Zero-PC points are
@@ -624,27 +651,22 @@ owner cuts. Distinct dataset names referring to overlapping measurements
 must be resolved by the chosen dataset subset; ownership cannot detect
 experimental overlap from names alone.
 
-Compatibility and nonlinear corrections
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Input comparisons and nonlinear corrections
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-For ``conditional``, all selected DIS datasets must belong to the reference.
-The DIS parameter types, node coordinates and exactly fixed nodes must agree
-across contributing fits. Fixed nodes are removed before the Cholesky solve;
-the DIS covariance must be positive definite on the remaining nodes.
 ``pc_merge_dis_comparison`` and ``pc_merge_dis_covmats`` expose the original
-DIS means, standard deviations and full covariances for comparison. The
+DIS means, standard deviations and full covariances for comparison against
+the first input fit. These diagnostic tables require matching DIS parameter
+types, node coordinates and exactly fixed nodes across the inputs. The
 mean differences normalised by combined marginal errors are descriptive,
 not independent-fit significance tests: the fits share DIS data. There is
 no automatic statistical compatibility threshold.
 
-The conditional calculation operates in the original shift-combination
-space and anchors it to the physical DIS nodes. This is equivalent to the
-node-parameter prescription for linear corrections, and preserves the
-fitted covariance for factorised dijets without inverting their
-singular node-to-combination map. The correction means use the same evaluation
-as ``pc_prediction_mean`` after transporting the
-node posterior. For products this includes their cross-covariance; for
-ratios it is a plug-in evaluation. The covariance remains the fitted
+Each retained covariance block uses the original shift-combination posterior,
+including all fitted modes of factorised dijets. The correction means use
+the same evaluation as ``pc_prediction_mean`` with the owner's node posterior.
+For products this includes their cross-covariance; for ratios it is a
+plug-in evaluation. The covariance remains the fitted
 shift-model covariance, not exact nonlinear propagation through these
 corrections.
 
