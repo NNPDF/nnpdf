@@ -57,6 +57,13 @@ class FKTableData:
         The most common use-case is when a total cross section is used
         as a normalization table for a differential cross section,
         in legacy code (<= NNPDF4.0) both fktables would be cut using the differential index.
+
+    data_index: pd.Series
+        index of the data points
+
+    legacy: bool
+        If False, this corresponds to an FkTable read from the old applgrid interface.
+        Deprecated and support will be dropped during the 4.1.X series of tags.
     """
 
     hadronic: bool
@@ -64,9 +71,11 @@ class FKTableData:
     ndata: int
     xgrid: np.ndarray
     sigma: pd.DataFrame
+    data_index: pd.Series
     convolution_types: Optional[tuple[str]] = None
     metadata: dict = dataclasses.field(default_factory=dict, repr=False)
     protected: bool = False
+    legacy: bool = False
 
     def with_cfactor(self, cfactor):
         """Returns a copy of the FKTableData object with cfactors applied to the fktable"""
@@ -108,14 +117,13 @@ class FKTableData:
         --------
 
         >>> from validphys.fkparser import load_fktable
-        ... from validphys.loader import Loader
-        ... l = Loader()
-        ... ds = l.check_dataset('ATLASTTBARTOT', theoryid=53, cfac=('QCD',))
-        ... table = load_fktable(ds.fkspecs[0])
-        ... newtable = table.with_cuts([0,1])
-        >>> assert set(newtable.sigma.index.get_level_values(0)) == {0,1}
+        >>> from validphys.loader import Loader
+        >>> l = Loader()
+        >>> ds = l.check_dataset('ATLAS_WPWM_13TEV_TOT', theoryid=40000000, cfac=('NRM',))
+        >>> table = load_fktable(ds.fkspecs[0])
+        >>> newtable = table.with_cuts([0,1])
+        >>> assert set(newtable.sigma.index.get_level_values(0)) == {0, 1}
         >>> assert newtable.ndata == 2
-        >>> assert newtable.metadata['GridInfo'].ndata == 3
         """
         if hasattr(cuts, "load"):
             cuts = cuts.load()
@@ -124,11 +132,12 @@ class FKTableData:
         newndata = len(cuts)
         try:
             newsigma = self.sigma.loc[cuts]
+            newdata_idx = self.data_index.loc[cuts]
         except KeyError as e:
             # This will be an ugly erorr msg, but it should be scary anyway
             log.error(f"Problem applying cuts to {self.metadata}")
             raise e
-        return dataclasses.replace(self, ndata=newndata, sigma=newsigma)
+        return dataclasses.replace(self, ndata=newndata, sigma=newsigma, data_index=newdata_idx)
 
     @property
     def luminosity_mapping(self):
@@ -150,9 +159,11 @@ class FKTableData:
         """Returns the fktable as a dense numpy array that can be directly
         manipulated with numpy
 
-        The return shape is:
+        The return shape is::
+
             (ndata, nx, nbasis) for DIS
             (ndata, nx, nx, nbasis) for hadronic
+
         where nx is the length of the xgrid
         and nbasis the number of flavour contributions that contribute
         """
@@ -169,8 +180,8 @@ class FKTableData:
         # Make the dataframe into a dense numpy array
 
         # First get the data index out of the way
-        # this is necessary because cuts/shifts and for performance reasons
-        # otherwise we will be putting things in a numpy array in very awkward orders
+        # this is necessary because cuts/shifts and because old fktables are not necessarily ordered
+        # in addition, for performance reason, we want to order the np array as (ndata, basis, x1, x2)
         ns = self.sigma.unstack(level=("data",), fill_value=0)
         x1 = ns.index.get_level_values(0)
 
@@ -245,5 +256,5 @@ class CFactorData:
     """
 
     description: str
-    central_value: np.array
-    uncertainty: np.array
+    central_value: np.ndarray
+    uncertainty: np.ndarray

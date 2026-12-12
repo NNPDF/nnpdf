@@ -131,34 +131,40 @@ def pineappl_reader(fkspec):
     several FKTable files which get concatenated on the ndata (bin) axis.
 
     For more information on the reading of pineappl tables:
-        https://pineappl.readthedocs.io/en/latest/modules/pineappl/pineappl.html#pineappl.pineappl.PyFkTable
+
+    https://pineappl.readthedocs.io/en/latest/modules/pineappl.html#pineappl.fk_table.FkTable
 
     About the reader:
-        Each pineappl table is a 4-dimensional grid with:
-            (ndata, active channels, x1, x2)
-        for DIS grids x2 will contain one single number.
-        The luminosity channels are given in a (flav1, flav2) format and thus need to be converted
-        to the 1-D index of a (14x14) luminosity tensor in order to put in the form of a dataframe.
 
-        All grids in pineappl are constructed with the exact same xgrid,
-        the active channels can vary and so when grids are concatenated for an observable
-        the gaps are filled with 0s.
+    Each pineappl table is a 4-dimensional grid with::
 
-        The pineappl grids are such that obs = sum_{bins} fk * f (*f) * bin_w
-        so in order to use them together with old-style grids (obs = sum_{bins} fk * xf (*xf))
-        it is necessary to remove the factor of x and the normalization of the bins.
+        (ndata, active channels, x1, x2)
+
+    for DIS grids x2 will contain one single number.
+    The luminosity channels are given in a (flav1, flav2) format and thus need to be converted
+    to the 1-D index of a (14x14) luminosity tensor in order to put in the form of a dataframe.
+
+    All grids in pineappl are constructed with the exact same xgrid,
+    the active channels can vary and so when grids are concatenated for an observable
+    the gaps are filled with 0s.
+
+    The pineappl grids are such that ``obs = sum_{bins} fk * f (*f) * bin_w``
+    so in order to use them together with old-style grids
+    (``obs = sum_{bins} fk * xf (*xf)``) it is necessary to remove the factor of x and
+    the normalization of the bins.
 
     About apfelcomb flags in yamldb files:
-        old commondata files and old grids have over time been through various iterations while remaining compatibility between each other,
-        and fixes and hacks have been incorporated in one or another
-        for the new theory to be compatible with old commpondata it is necessary
-        to keep track of said hacks (and to apply conversion factors when required)
+
+    old commondata files and old grids have over time been through various iterations while remaining compatibility between each other,
+    and fixes and hacks have been incorporated in one or another
+    for the new theory to be compatible with old commpondata it is necessary
+    to keep track of said hacks (and to apply conversion factors when required)
     NOTE: both conversion factors and apfelcomb flags will be eventually removed.
 
     Returns
     -------
-        validphys.coredata.FKTableData
-            an FKTableData object containing all necessary information to compute predictions
+    validphys.coredata.FKTableData
+        an FKTableData object containing all necessary information to compute predictions
     """
     from pineappl.fk_table import FkTable
 
@@ -220,6 +226,7 @@ def pineappl_reader(fkspec):
 
     partial_fktables = []
     ndata = 0
+    full_data_index = []
     for fkname, p in zip(fknames, pines):
         # Start by reading possible cfactors if cfactor is not empty
         cfprod = 1.0
@@ -267,6 +274,7 @@ def pineappl_reader(fkspec):
         partial_fktables.append(pd.DataFrame(df_fktable, columns=lumi_columns, index=idx))
 
         ndata += n
+        full_data_index.append(data_idx)
 
     # Finallly concatenate all fktables, sort by flavours and fill any holes
     sigma = pd.concat(partial_fktables, sort=True, copy=False).fillna(0.0)
@@ -285,8 +293,15 @@ def pineappl_reader(fkspec):
             ndata = 1
 
         if ndata == 1:
-            # There's no doubt
-            protected = divisor == name
+            # When the number of points is 1 and the fktable is a divisor, protect it from cuts
+            if divisor == name:
+                protected = True
+                full_data_index = [[0]]
+
+    # Keeping the data index as a series is exploited to speed up convolutions
+    # see e.g., convolution.py::_gv_hadron_predictions
+    fid = np.concatenate(full_data_index)
+    data_index = pd.Series(fid, index=fid, name="data")
 
     return FKTableData(
         sigma=sigma,
@@ -297,4 +312,5 @@ def pineappl_reader(fkspec):
         hadronic=hadronic,
         xgrid=xgrid,
         protected=protected,
+        data_index=data_index,
     )

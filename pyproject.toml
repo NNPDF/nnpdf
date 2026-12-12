@@ -28,8 +28,8 @@ packages = [
 ]
 # Data files
 include = [
-    # The default profile is included together with the validphys package
-    { path ="validphys2/src/validphys/nnprofile_default.yaml",format = ["sdist", "wheel"] },
+    # The default profile is included together with the nnpdf_data package
+    { path = "nnpdf_data/nnpdf_data/nnprofile_default.yaml", format = ["sdist", "wheel"] },
     # The version file is ignored by git so it needs to be explicitly included
     { path ="validphys2/src/validphys/_version.py", format = ["sdist", "wheel"] },
     { path ="nnpdf_data/nnpdf_data/_version.py", format = ["sdist", "wheel"] }
@@ -38,6 +38,7 @@ include = [
 [tool.poetry.scripts]
 n3fit = "n3fit.scripts.n3fit_exec:main"
 validphys = "validphys.scripts.main:main"
+nnpdf-data = "nnpdf_data.cli.script:main"
 # Fitting scripts
 evolven3fit = "n3fit.scripts.evolven3fit:main"
 vp-setupfit = "n3fit.scripts.vp_setupfit:main"
@@ -58,12 +59,12 @@ vp-deltachi2 = "validphys.scripts.vp_deltachi2:main"
 
 [tool.poetry.dependencies]
 # Generic dependencies (i.e., validphys)
-python = ">=3.9"
+python = ">=3.11"
 matplotlib = "^3.9"
 pineappl = "^1.0.0"
 pandas = "*"
 numpy = "*"
-"ruamel.yaml" = "*"
+"ruamel.yaml" = {version = ">=0.19.1", extras=["oldlibyaml"]}
 validobj = "*"
 prompt_toolkit = "*"
 reportengine = ">=0.32"
@@ -72,11 +73,14 @@ packaging = "*"
 psutil = "*"
 tensorflow = "*"
 keras = "^3.1"
-eko = "^0.15.1"
+tensorboard = "*" # keras requires tensorboard but some versions are missing the dependency
+eko = "^0.15.7"
 joblib = "*"
-# Hyperopt
-hyperopt = "*"
 seaborn = "*"
+# Hyperopt
+hyperopt = {version = "*", optional = true}
+# hyperopt needs setuptools pinned to < 82 due to pkg resources
+setuptools = {version = "<82", optional = true}
 # LHAPDF installation for debugging purposes
 # a3b2bbc3ced97675ac3a71df45f55ba = "*"
 # Optional dependencies
@@ -88,13 +92,13 @@ hypothesis = {version = "*", optional = true}
 # docs
 sphinxcontrib-bibtex = {version = "*", optional = true}
 sphinx_rtd_theme = {version = "*", optional = true}
-sphinx = {version = "^5.0", optional = true}
+sphinx = {version = "^6.2", optional = true}
 tabulate = {version = "*", optional = true}
 # qed
 fiatlux = {version = "*", optional = true}
 # without lhapdf
 pdfflow = {version = "^1.2.1", optional = true}
-lhapdf-management = {version = "^0.5", optional = true}
+lhapdf-management = {version = "^0.6", optional = true}
 # torch
 torch = {version = "*", optional = true}
 # jax
@@ -110,7 +114,8 @@ qed = ["fiatlux"]
 nolha = ["pdfflow", "lhapdf-management"]
 torch = ["torch"]
 jax = ["jax"]
-parallelhyperopt = ["pymongo"]
+hyperopt = ["hyperopt", "setuptools"]
+parallelhyperopt = ["pymongo", "hyperopt", "setuptools"]
 
 [tool.poetry-dynamic-versioning]
 enable = true

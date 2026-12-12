@@ -22,8 +22,11 @@ class _Vars:
     sqrts = "sqrts"
     ystar = "ystar"
     ydiff = "ydiff"
+    ymax = "ymax"
+    yb = "yb"
     m_jj = "m_jj"
     pT2 = "pT2"
+    pTavg = "pTavg"
     y_t = "y_t"
     y_ttBar = "y_ttBar"
     m_t2 = "m_t2"
@@ -45,6 +48,7 @@ class _Vars:
     m_ll = "m_ll"
     m_ll2 = "m_ll2"
     abs_y = "abs_y"
+    charge = "charge"
 
 
 class _KinematicsInformation:
@@ -191,17 +195,24 @@ def _pht_xq2map(kin_info):
 
 
 def _dijets_xq2map(kin_info):
-    # Here we can have either ystar or ydiff, but in either case we need to do the same
-    ylab_1 = kin_info.get_one_of(_Vars.ystar, _Vars.ydiff, _Vars.eta_1, _Vars.abs_eta_1)
-    ylab_2 = kin_info.get_one_of(_Vars.ystar, _Vars.ydiff, _Vars.eta_2, _Vars.abs_eta_2)
-    # Then compute x, Q2
-    ratio = kin_info[_Vars.m_jj] / kin_info[_Vars.sqrts]
-    x1 = ratio * np.exp(ylab_1)
-    x2 = ratio * np.exp(-ylab_2)
-    q2 = kin_info[_Vars.m_jj] * kin_info[_Vars.m_jj]
+    # Here we can have either ystar or ymax or ydiff, but in either case we need to do the same
+    if _Vars.m_jj in kin_info._kins:
+        ylab_1 = kin_info.get_one_of(_Vars.ystar, _Vars.ydiff, _Vars.ymax, _Vars.eta_1, _Vars.abs_eta_1)
+        ylab_2 = kin_info.get_one_of(_Vars.ystar, _Vars.ydiff, _Vars.ymax, _Vars.eta_2, _Vars.abs_eta_2)
+        ratio = kin_info[_Vars.m_jj] / kin_info[_Vars.sqrts]
+        x1 = ratio * np.exp(ylab_1)
+        x2 = ratio * np.exp(-ylab_2)
+        q2 = kin_info[_Vars.m_jj] * kin_info[_Vars.m_jj]
+    elif _Vars.pTavg in kin_info._kins:
+        m_jjlab = 2 * kin_info[_Vars.pTavg] * np.cosh(kin_info[_Vars.ystar])
+        ratio = m_jjlab / kin_info[_Vars.sqrts]
+        yblab = kin_info[_Vars.yb]
+        x1 = ratio * np.exp(yblab)
+        x2 = ratio * np.exp(-yblab)
+        q2 = m_jjlab * m_jjlab
     x = np.concatenate((x1, x2))
     return np.clip(x, a_min=None, a_max=1, out=x), np.concatenate((q2, q2))
-
+   
 
 def _hqp_yq_xq2map(kin_info):
     # Compute x, Q2
@@ -263,7 +274,13 @@ def _dyboson_xq2map(kin_info):
     Computes x and q2 mapping for pseudo rapidity observables
     originating from a W boson DY process.
     """
-    mass2 = kin_info.get_one_of(_Vars.m_W2, _Vars.m_Z2, _Vars.m_V2, _Vars.m_ll2, _Vars.M2)
+    try:
+        mass2 = kin_info.get_one_of(
+            _Vars.m_W2, _Vars.m_Z2, _Vars.m_V2, _Vars.m_ll2, _Vars.M2
+        )
+    except KeyError:
+        mass = kin_info.get_one_of(_Vars.m_W, _Vars.m_Z, _Vars.m_ll, _Vars.m_Z)
+        mass2 = mass**2
     eta = kin_info.get_one_of(_Vars.eta, _Vars.y, _Vars.abs_eta, _Vars.abs_y)
     sqrts = kin_info[_Vars.sqrts]
 
@@ -279,7 +296,11 @@ def _dybosonpt_xq2map(kin_dict):
     Here pT refers to the transverse momentum of the boson.
     """
     pT = kin_dict[_Vars.pT]
-    m_Z2 = kin_dict.get_one_of(_Vars.m_Z2, _Vars.m_W2, _Vars.m_ll2)
+
+    try:
+        m_Z2 = kin_dict.get_one_of(_Vars.m_Z2, _Vars.m_W2, _Vars.m_ll2)
+    except KeyError:
+        m_Z2 = kin_dict.get_one_of(_Vars.m_ll) ** 2
 
     sqrts = kin_dict[_Vars.sqrts]
     ET2 = m_Z2 + pT * pT
@@ -294,7 +315,11 @@ def _dybosonptrap_xq2map(kin_info):
     """
     pT = kin_info[_Vars.pT]
     eta = kin_info.get_one_of(_Vars.eta, _Vars.y, _Vars.abs_y)
-    m_ll2 = kin_info.get_one_of(_Vars.m_ll2, _Vars.m_Z2)
+    try:
+        m_ll2 = kin_info.get_one_of(_Vars.m_Z2, _Vars.m_W2, _Vars.m_ll2)
+    except KeyError:
+        m_ll2 = kin_info.get_one_of(_Vars.m_ll) ** 2
+        
     sqrts = kin_info[_Vars.sqrts]
     ET2 = m_ll2 + pT * pT
     x1 = (np.sqrt(ET2) + pT) / sqrts * np.exp(-eta)
@@ -330,6 +355,27 @@ def _dymll_xq2map(kin_info):
 
     return x, m_ll2
 
+def _dyboson_mt_xq2map(kin_info):
+    """
+    Computes x and q2 mapping for DY W -> l nu transverse mass.
+    x is approximated as x = sqrt(x1*x2) with m_W^2 = x1*x2*s
+    """
+    m2 = kin_info.get_one_of(_Vars.m_W2, _Vars.m_Z2, _Vars.M2)[0]
+    sqrts = kin_info.get_one_of(_Vars.sqrts)
+    x = np.sqrt(m2) / sqrts
+
+    return x, m2
+
+def _dyboson_mt_eta_xq2map(kin_info):
+    """
+    Computes x and q2 mapping for DY W -> l nu pseudorapidity.
+    x is approximated as x = sqrt(x1*x2) with m_W^2 = x1*x2*s
+    """
+    m = kin_info.get_one_of(_Vars.m_t)[0]
+    m2 = m**2
+    x = np.sqrt(m2) / kin_info.get_one_of(_Vars.sqrts)
+
+    return x, m2
 
 DIS = _Process(
     "DIS",
@@ -355,7 +401,14 @@ SHP = _Process(
 DIJET = _Process(
     "DIJET",
     "DiJets production",
-    accepted_variables=(_Vars.ystar, _Vars.m_jj, _Vars.sqrts, _Vars.ydiff),
+    accepted_variables=(_Vars.ystar, _Vars.m_jj, _Vars.sqrts, _Vars.ydiff, _Vars.ymax),
+    xq2map_function=_dijets_xq2map,
+)
+
+DIJET_3D = _Process(
+    "DIJET_3D",
+    "DiJets production where the measured quantity is triple differential cross section",
+    accepted_variables=(_Vars.ystar, _Vars.m_jj, _Vars.sqrts, _Vars.ydiff, _Vars.ymax, _Vars.yb, _Vars.pTavg),
     xq2map_function=_dijets_xq2map,
 )
 
@@ -446,6 +499,7 @@ DY_2L = _Process(
         _Vars.abs_eta,
         _Vars.m_ll2,
         _Vars.M2,
+        _Vars.m_Z
     ),
     xq2map_function=_dyboson_xq2map,
 )
@@ -453,14 +507,14 @@ DY_2L = _Process(
 DY_MLL = _Process(
     "DY_MLL",
     "DY Z -> ll mass of lepton pair",
-    accepted_variables=(_Vars.m_ll, _Vars.sqrts),
+    accepted_variables=(_Vars.m_ll, _Vars.sqrts, _Vars.y),
     xq2map_function=_dymll_xq2map,
 )
 
 DY_PT = _Process(
     "DY_PT",
     "DY W or Z (2 leptons) + j boson transverse momentum",
-    accepted_variables=(_Vars.pT, _Vars.m_W2, _Vars.m_Z2, _Vars.sqrts, _Vars.y, _Vars.m_ll2),
+    accepted_variables=(_Vars.pT, _Vars.m_W2, _Vars.m_Z2, _Vars.sqrts, _Vars.y, _Vars.m_ll2, _Vars.m_ll,_Vars.m_t,_Vars.charge, _Vars.eta),
     xq2map_function=_dybosonpt_xq2map,
 )
 
@@ -476,6 +530,7 @@ DY_PT_RAP = _Process(
         _Vars.abs_y,
         _Vars.eta,
         _Vars.m_ll2,
+        _Vars.m_ll,
     ),
     xq2map_function=_dybosonptrap_xq2map,
 )
@@ -507,7 +562,19 @@ SINGLETOP = _Process(
     xq2map_function=_singletop_xq2map,
 )
 
+DY_W_MT = _Process(
+    "DY_W_MT",
+    "DY W -> l nu transverse mass",
+    accepted_variables=(_Vars.m_W2, _Vars.sqrts, _Vars.eta, _Vars.y, _Vars.abs_eta, _Vars.charge, _Vars.M2, _Vars.m_t),
+    xq2map_function=_dyboson_mt_xq2map,
+)
 
+DY_W_MT_ETA = _Process(
+    "DY_W_MT_ETA",
+    "DY W -> l nu transverse mass pseudorapidity double diff",
+    accepted_variables=(_Vars.m_W2, _Vars.sqrts, _Vars.eta, _Vars.y, _Vars.abs_eta, _Vars.charge, _Vars.M2, _Vars.m_t),
+    xq2map_function=_dyboson_mt_eta_xq2map,
+)
 PROCESSES = {
     "DIS": DIS,
     "DIS_NC": dataclasses.replace(DIS, name="DIS_NC"),
@@ -518,6 +585,7 @@ PROCESSES = {
     "DIS_NC_BOTTOM": dataclasses.replace(DIS, name="DIS_NC_BOTTOM"),
     "JET": JET,
     "DIJET": DIJET,
+    "DIJET_3D": DIJET_3D,
     "SHP_ASY": SHP,
     "HQP_YQ": HQP_YQ,
     "HQP_YQQ": dataclasses.replace(HQP_YQ, name="HQP_YQQ"),
@@ -531,6 +599,8 @@ PROCESSES = {
     "DY_Z_Y": dataclasses.replace(DY_2L, name="DY_Z_Y", description="DY Z -> ll (pseudo)rapidity"),
     "DYP_FT": dataclasses.replace(DY_2L, name="DYP_FT", description="DY Z -> ll (pseudo)rapidity"),
     "DY_MLL": DY_MLL,
+    "DY_W_MT": DY_W_MT,
+    "DY_W_MT_ETA": DY_W_MT_ETA,
     "DY_W_ETA": dataclasses.replace(
         DY_2L, name="DY_W_ETA", description="DY W -> l nu pseudorapidity"
     ),

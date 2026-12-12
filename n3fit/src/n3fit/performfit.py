@@ -13,7 +13,7 @@ log = logging.getLogger(__name__)
 
 # Action to be called by validphys
 # All information defining the NN should come here in the "parameters" dict
-@n3fit.checks.check_multireplica_qed
+@n3fit.checks.check_photonQED_exists
 @n3fit.checks.check_polarized_configs
 def performfit(
     *,
@@ -28,6 +28,7 @@ def performfit(
     basis,
     fitbasis,
     positivity_bound,
+    load_weights_dict,
     sum_rules=True,
     parameters,
     replica_path,
@@ -36,9 +37,11 @@ def performfit(
     load=None,
     hyperscanner=None,
     hyperopt=None,
+    trials,
     kfold_parameters,
     tensorboard=None,
     debug=False,
+    debug_options=None,
     maxcores=None,
     double_precision=False,
     parallel_models=True,
@@ -51,18 +54,23 @@ def performfit(
     and/or defined in the runcards or commandline arguments.
 
     This controller is provided with:
+
     1. Seeds generated using the replica number and the seeds defined in the runcard.
     2. Loaded datasets with replicas generated.
-        2.1 Loaded positivity/integrability sets.
+
+       1. Loaded positivity/integrability sets.
 
     The workflow of this controller is as follows:
+
     1. Generate a ModelTrainer object holding information to create the NN and perform a fit
-        (at this point no NN object has been generated)
-        1.1 (if hyperopt) generates the hyperopt scanning dictionary
-                taking as a base the fitting dictionary and the runcard's hyperscanner dictionary
+       (at this point no NN object has been generated)
+
+       1. (if hyperopt) generates the hyperopt scanning dictionary
+          taking as a base the fitting dictionary and the runcard's hyperscanner dictionary
     2. Pass the dictionary of parameters to ModelTrainer
-                                    for the NN to be generated and the fit performed
-        2.1 (if hyperopt) Loop over point 4 for `hyperopt` number of times
+       for the NN to be generated and the fit performed
+
+       1. (if hyperopt) Loop over point 4 for `hyperopt` number of times
     3. Once the fit is finished, output the PDF grid and accompanying files
 
     Parameters
@@ -111,10 +119,12 @@ def performfit(
             ``load``.
         load: None, str
             model file from which to load weights from.
-        hyperscanner: dict
+        hyperscanner: :py:class:`n3fit.hyper_optimization.hyper_scan.HyperScanner`
             dictionary containing the details of the hyperscanner
         hyperopt: int
             if given, number of hyperopt iterations to run
+        trials: dict
+            dictionary containing trials defining the methodology
         kfold_parameters: None, dict
             dictionary with kfold settings used in hyperopt.
         tensorboard: None, dict
@@ -122,6 +132,9 @@ def performfit(
             default it is None and tensorboard is not enabled.
         debug: bool
             activate some debug options
+        debug_options: DebugOptions
+            the parsed ``debug_options`` namespace of the runcard, as a DebugOptions
+            object (see there for the meaning of each field)
         maxcores: int
             maximum number of (logical) cores that the backend should be aware of
         double_precision: bool
@@ -197,6 +210,9 @@ def performfit(
             theoryid=theoryid,
             lux_params=fiatlux,
             replicas=replica_idxs,
+            trials=trials,
+            load_weights_dict=load_weights_dict,
+            debug_options=debug_options,
         )
 
         # This is just to give a descriptive name to the fit function
@@ -213,18 +229,15 @@ def performfit(
         # this block                                                           #
         ########################################################################
         if hyperopt:
-            from n3fit.hyper_optimization.hyper_scan import hyper_scan_wrapper
+            from n3fit.hyper_optimization.hyper_scan import get_scan_wrapper
 
-            # Note that hyperopt will not run in parallel or with more than one model _for now_
-            replica_path_set = replica_path / f"replica_{replica_idxs[0]}"
-            true_best = hyper_scan_wrapper(
-                replica_path_set, the_model_trainer, hyperscanner, max_evals=hyperopt
-            )
-            print("##################")
-            print("Best model found: ")
-            for k, i in true_best.items():
-                print(f" {k} : {i} ")
+            scan_wrapper = get_scan_wrapper(hyperscanner.backend)
 
+            # TODO: save everything to a hyperopt folder instead
+            # Save everything to replica_1 regardless of which replicas are we running
+            replica_path_set = replica_path / "replica_1"
+            scan_wrapper(replica_path_set, the_model_trainer, hyperscanner, max_evals=hyperopt)
+            log.info("The hyperparameter scan is successfully finished.")
             # In general after we do the hyperoptimization we do not care about the fit
             # so just let this die here
             break
@@ -264,7 +277,7 @@ def performfit(
         q0 = theoryid.get_description().get("Q0")
         pdf_instances = [N3PDF(pdf_model, fit_basis=basis, Q=q0) for pdf_model in pdf_models]
         writer_wrapper = WriterWrapper(
-            replica_idxs, pdf_instances, stopping_object, all_chi2s, theoryid, final_time
+            replica_idxs, pdf_instances, stopping_object, all_chi2s, theoryid, final_time, trials
         )
         writer_wrapper.write_data(replica_path, output_path.name, save)
 

@@ -2,8 +2,6 @@
 Plots of relations between data PDFs and fits.
 """
 
-from __future__ import generator_stop
-
 from collections import defaultdict
 from collections.abc import Sequence
 import itertools
@@ -25,10 +23,12 @@ from reportengine.figure import figure, figuregen
 from reportengine.floatformatting import format_number
 from validphys import plotutils
 from validphys.checks import check_not_using_pdferr
-from validphys.core import CutsPolicy, MCStats, cut_mask
+from validphys.commondata import loaded_commondata_with_cuts
+from validphys.core import CutsPolicy, MCStats, cut_mask, load_commondata
+from validphys.covmats import shifts_from_systematics, unco_unc
 from validphys.plotoptions.core import get_info, kitable, transform_result
-from validphys.results import chi2_stat_labels, chi2_stats
-from validphys.sumrules import POL_LIMS, partial_polarized_sum_rules
+from validphys.results import DataResult, chi2_stat_labels, chi2_stats
+from validphys.sumrules import POL_LIMS
 from validphys.utils import sane_groupby_iter, scale_from_grid, split_ranges
 
 log = logging.getLogger(__name__)
@@ -224,7 +224,12 @@ def check_normalize_to(ns, **kwargs):
 # TODO: This interface is horrible.
 # We need to think how to adapt it to make this use case easier
 def _plot_fancy_impl(
-    results, commondata, cutlist, normalize_to: (int, type(None)) = None, labellist=None
+    results,
+    commondata,
+    cutlist,
+    normalize_to: (int, type(None)) = None,
+    labellist=None,
+    with_shift: bool = True,
 ):
     """Implementation of the data-theory comparison plots. Providers are
     supposed to call (yield from) this.
@@ -242,13 +247,16 @@ def _plot_fancy_impl(
         The index of the result to which ratios will be computed. If ``None``,
         plot absolute values.
     labellist : list or None
-        The labesl that will appear in the plot. They sill be deduced
+        The labels that will appear in the plot. They will be deduced
         (from the PDF names) if None is given.
+    with_shift: bool
+        This option specifies wheter one wants (True) or not (False) to shift
+        the theoretical predictions by a shift due to the correlated part of
+        the experimental uncertainty. The default is True.
     Returns
     -------
     A generator over figures.
     """
-
     info = get_info(commondata, normalize=(normalize_to is not None))
 
     table = kitable(commondata, info)
@@ -263,21 +271,50 @@ def _plot_fancy_impl(
         norm_result = results[normalize_to]
         mask = cut_mask(cutlist[normalize_to])
         cv = np.full(ndata, np.nan)
-        cv[mask] = norm_result.central_value
-
         err = np.full(ndata, np.nan)
+        cv[mask] = norm_result.central_value
         err[mask] = norm_result.std_error
         # We modify the table, so we pass only the label columns
         norm_cv, _ = transform_result(cv, err, table.iloc[:, :nkinlabels], info)
 
     cvcols = []
+
     for i, (result, cuts) in enumerate(zip(results, cutlist)):
-        # We modify the table, so we pass only the label columns
+
         mask = cut_mask(cuts)
         cv = np.full(ndata, np.nan)
-        cv[mask] = result.central_value
         err = np.full(ndata, np.nan)
-        err[mask] = result.std_error
+
+        # w/ shifts
+        '''
+        N.B. If this fails, e.g. triggering an error due to a division by zero,
+        it is very likely that the data set implementation is bugged. For
+        instance, the uncorrelated part of the uncertainty may be present,
+        but set to zero. If so, that must be simply removed.
+        '''
+        if with_shift:
+            shifts = 0.0
+            lcd_wc = loaded_commondata_with_cuts(commondata, cuts)
+            # Determine data uncertainty
+            if isinstance(result, DataResult):
+                cv[mask] = result.central_value
+                alpha = unco_unc(lcd_wc)
+                if alpha.all() == 0.0:
+                    err[mask] = result.std_error
+                    with_shift = False
+                else:
+                    err[mask] = alpha
+            # Determine shift
+            else:
+                theory_predictions = result.central_value
+                shifts = shifts_from_systematics(lcd_wc, theory_predictions)
+                cv[mask] = result.central_value - shifts
+                err[mask] = result.std_error
+
+        # w/o shifts
+        else:
+            cv[mask] = result.central_value
+            err[mask] = result.std_error
 
         cv, err = transform_result(cv, err, table.iloc[:, :nkinlabels], info)
 
@@ -301,8 +338,15 @@ def _plot_fancy_impl(
         min_vals = []
         max_vals = []
         fig, ax = plotutils.subplots()
+
+        if with_shift:
+            shift_label = "(shifted)"
+        else:
+            shift_label = "(unshifted)"
         ax.set_title(
-            "{} {}".format(info.dataset_label, info.group_label(samefig_vals, info.figure_by))
+            "{} {} {}".format(
+                info.dataset_label, info.group_label(samefig_vals, info.figure_by), shift_label
+            )
         )
 
         lineby = sane_groupby_iter(fig_data, info.line_by)
@@ -423,10 +467,11 @@ def plot_fancy(
     cuts,
     normalize_to: (int, str, type(None)) = None,
     use_pdferr: bool = False,  # pylint: disable=unused-argument # for checks
+    with_shift: bool = True,
 ):
     """
     Read the PLOTTING configuration for the dataset and generate the
-    corrspondig data theory plot.
+    correspondig data theory plot.
 
     The input results are assumed to be such that the first one is the data,
     and the subsequent ones are the predictions for the PDFfs. See
@@ -446,6 +491,7 @@ def plot_fancy(
         commondata=commondata,
         cutlist=[cuts] * len(one_or_more_results),
         normalize_to=normalize_to,
+        with_shift=with_shift,
     )
 
 
@@ -487,6 +533,7 @@ def plot_fancy_dataspecs(
     dataspecs_speclabel,
     normalize_to: (str, int, type(None)) = None,
     use_pdferr: bool = False,  # pylint: disable=unused-argument # for checks
+    with_shift: bool = True,
 ):
     """
     General interface for data-theory comparison plots.
@@ -513,8 +560,19 @@ def plot_fancy_dataspecs(
 
         - or None (default) to plot absolute values.
 
+    ``with_shift`` be either:
+
+        - True (default): this shifts theoretical predictions by an amount that
+          depends on the correlated part of the experimental uncertainty,
+          according to Eqs.(7)-(9) of arXiv:hep-ph/0201195. In this case only
+          the uncorrelated part of the experimental uncertainty is displayed.
+
+        - False: this does not shift theoretical predictions. In this case the
+          sum in quadrature of the uncorrelated and correlated parts of the
+          experimental uncertainty is displayed.
+
     A limitation at the moment is that the data cuts and errors will be taken
-    from the first specifiaction.
+    from the first specification.
     """
     # We have at least one element
     if not dataspecs_results:
@@ -532,6 +590,7 @@ def plot_fancy_dataspecs(
         cutlist=cutlist,
         labellist=labellist,
         normalize_to=normalize_to,
+        with_shift=with_shift,
     )
 
 
@@ -544,6 +603,7 @@ def plot_fancy_sv_dataspecs(
     dataspecs_cuts,
     dataspecs_speclabel,
     normalize_to: (str, int, type(None)) = None,
+    with_shift: bool = True,
 ):
     """
     Exactly the same as ``plot_fancy_dataspecs`` but the theoretical results passed down
@@ -558,6 +618,7 @@ def plot_fancy_sv_dataspecs(
         dataspecs_cuts,
         dataspecs_speclabel,
         normalize_to=normalize_to,
+        with_shift=with_shift,
     )
 
 
@@ -1083,16 +1144,14 @@ def plot_smpdf(pdf, dataset, obs_pdf_correlations, mark_threshold: float = 0.9):
     --------
     >>> from validphys.api import API
     >>> data_input = {
-    >>>    "dataset_input" : {"dataset": "HERACOMBNCEP920"},
-    >>>    "theoryid": 200,
-    >>>     "use_cuts": "internal",
-    >>>     "pdf": "NNPDF40_nnlo_as_01180",
-    >>>     "Q": 1.6,
-    >>>     "mark_threshold": 0.2
-    >>> }
+    ...     "dataset_input": {"dataset": "HERA_NC_318GEV_EP-SIGMARED"},
+    ...     "theoryid": 40000000,
+    ...     "use_cuts": "internal",
+    ...     "pdf": "NNPDF40_nnlo_as_01180",
+    ...     "Q": 1.6,
+    ...     "mark_threshold": 0.2,
+    ... }
     >>> smpdf_gen = API.plot_smpdf(**data_input)
-    >>> fig = next(smpdf_gen)
-    >>> fig.show()
     """
     info = get_info(dataset)
 
@@ -1196,7 +1255,7 @@ def plot_obscorrs(corrpair_datasets, obs_obs_correlations, pdf):
 
 
 @figure
-def plot_positivity(pdfs, positivity_predictions_for_pdfs, posdataset, pos_use_kin=False):
+def plot_positivity(pdfs, positivity_predictions_for_pdfs, posdataset, pos_use_kin=True):
     """Plot an errorbar spanning the central 68% CI of a positivity
     observable as well as a point indicating the central value (according
     to the ``pdf.stats_class.central_value()``).
@@ -1214,8 +1273,9 @@ def plot_positivity(pdfs, positivity_predictions_for_pdfs, posdataset, pos_use_k
     xvals = []
 
     if pos_use_kin:
+        kin_label = posset.kin_variables[0]
         kin_name = KIN_NAMES[0]
-        ax.set_xlabel(kin_name)
+        ax.set_xlabel(kin_label)
         xvals = posset.kinematics[kin_name].values
     else:
         ax.set_xlabel('idat')
@@ -1287,7 +1347,7 @@ def _check_display_cuts_requires_use_cuts(display_cuts, use_cuts):
 
 @make_argcheck
 def _check_marker_by(marker_by):
-    markers = ('process type', 'experiment', 'dataset', 'group')
+    markers = ('process type', 'experiment', 'dataset', 'group', 'kinematics')
     if marker_by not in markers:
         raise CheckError("Unknown marker_by value", marker_by, markers)
 
@@ -1335,18 +1395,19 @@ def plot_xq2(
     The representation of the filtered data depends on the `display_cuts` and
     `use_cuts` options:
 
-     - If cuts are disabled (`use_cuts` is CutsPolicy.NOCUTS), all the data
-    will be plotted (and setting `display_cuts` to True is an error).
+    - If cuts are disabled (`use_cuts` is CutsPolicy.NOCUTS), all the data
+      will be plotted (and setting `display_cuts` to True is an error).
 
-     - If cuts are enabled (`use_cuts` is either CutsPolicy.FROMFIT or
-    CutsPolicy.INTERNAL) and `display_cuts` is False, the masked points will
-    be ignored.
+    - If cuts are enabled (`use_cuts` is either CutsPolicy.FROMFIT or
+      CutsPolicy.INTERNAL) and `display_cuts` is False, the masked points
+      will be ignored.
 
-     - If cuts are enabled and `display_cuts` is True, the filtered points
-    will be displaed and marked.
+    - If cuts are enabled and `display_cuts` is True, the filtered points
+      will be displaed and marked.
 
     The points are grouped according to the `marker_by` option. The possible
-    values are: "process type", "experiment", "group" or "dataset".
+    values are: "process type", "experiment", "group" or "dataset" for discrete
+    colors, or "kinematics" for coloring by 1/(Q2(1-x))
 
     Some datasets can be made to appear highlighted in the figure: Define a key
     called ``highlight_datasets`` containing the names of the datasets to be
@@ -1356,7 +1417,7 @@ def plot_xq2(
     Example
     -------
 
-    Obtain a plot with some reasonable defaults::
+    Obtain a plot with some reasonable defaults:
 
     >>> from validphys.api import API
     >>> inp = {
@@ -1422,7 +1483,7 @@ def plot_xq2(
     ...         {'dataset': 'CMS_Z0_7TEV_DIMUON_2D'},
     ...         {'dataset': 'CMS_WPWM_8TEV_MUON_Y', 'variant': 'legacy'},
     ...         {'dataset': 'CMS_Z0J_8TEV_PT-Y', 'cfac': ['NRM'], 'variant': 'legacy_10'},
-    ...         {'dataset': 'CMS_2JET_7TEV_M12Y'},
+    ...         {'dataset': 'CMS_2JET_7TEV_M12-Y', 'variant': 'legacy'},
     ...         {'dataset': 'CMS_1JET_8TEV_PTY', 'variant': 'legacy'},
     ...         {'dataset': 'CMS_TTBAR_7TEV_TOT_X-SEC', 'variant': 'legacy'},
     ...         {'dataset': 'CMS_TTBAR_8TEV_TOT_X-SEC', 'variant': 'legacy'},
@@ -1477,6 +1538,7 @@ def plot_xq2(
 
     xh = defaultdict(list)
     q2h = defaultdict(list)
+    cvdict = defaultdict(list)
 
     if not highlight_datasets:
         highlight_datasets = set()
@@ -1507,6 +1569,8 @@ def plot_xq2(
         elif marker_by == "group":
             # if group is None then make sure that shows on legend.
             key = str(group)
+        elif marker_by == "kinematics":
+            key = None
         else:
             raise ValueError('Unknown marker_by value')
 
@@ -1522,6 +1586,7 @@ def plot_xq2(
             xdict = x
             q2dict = q2
 
+        cvdict[key].append(commondata.load().get_cv())
         xdict[key].append(fitted[0])
         q2dict[key].append(fitted[1])
         if display_cuts:
@@ -1536,6 +1601,13 @@ def plot_xq2(
         else:
             # This is to get the label key
             coords = [], []
+        if marker_by == "kinematics":
+            ht_magnitude = np.concatenate(cvdict[key]) / (coords[1] * (1 - coords[0]))
+            out = ax.scatter(
+                *coords, marker='.', c=ht_magnitude, cmap="viridis", norm=mcolors.LogNorm()
+            )
+            clb = fig.colorbar(out)
+            clb.ax.set_title(r'$F_\mathrm{exp}\frac{1}{Q^2(1-x)}$')
         ax.plot(*coords, label=key, markeredgewidth=1, markeredgecolor=None, **key_options[key])
 
     # Iterate again so highlights are printed on top.

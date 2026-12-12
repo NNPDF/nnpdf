@@ -1,6 +1,6 @@
 setname: NUTEV_CC_NOTFIXED_FE
-version: 2
-version_comment: Port of old commondata. This version refers to D.A. Mason thesis, appendix D. Data data_legacy_N* use an older BR.
+version: 3
+version_comment:  Added the nucl variant (legacy_dw without the NUCLEAR uncertainties), to be used with a nuclear theory covariance matrix.
 nnpdf_metadata:
   nnpdf31_process: DIS CC
   experiment:
@@ -74,6 +74,10 @@ implemented_observables:
       data_uncertainties:
       - uncertainties_legacy_dw_NB-SIGMARED.yaml
       experiment: NUCLEAR
+    nucl:
+      data_uncertainties:
+      - uncertainties_nucl_NB-SIGMARED.yaml
+      experiment: NTVDMN
   data_central: data_NB.yaml
   ported_from: NTVNBDMN
 - observable_name: NU-SIGMARED
@@ -138,5 +142,9 @@ implemented_observables:
       data_uncertainties:
       - uncertainties_legacy_dw_NU-SIGMARED.yaml
       experiment: NUCLEAR
+    nucl:
+      data_uncertainties:
+      - uncertainties_nucl_NU-SIGMARED.yaml
+      experiment: NTVDMN
   data_central: data_NU.yaml
   ported_from: NTVNUDMN

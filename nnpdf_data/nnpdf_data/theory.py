@@ -5,9 +5,13 @@ that a theory card can contain.
 
 import dataclasses
 import logging
+import math
 from typing import Literal, Optional
 
 DEPRECATED_KEYS = ["MaxNfAs", "SxRes", "SxOrd" "EScaleVar", "Qedref", "global_nx"]
+# Theories with QED > 0 whose alphaqed is the G_mu-scheme coupling instead of the running one.
+# They are exempt from the check on alphaqed, so that results obtained with them can still be loaded.
+THEORIES_SKIP_QED_CHECK = []
 
 log = logging.getLogger(__name__)
 
@@ -29,7 +33,6 @@ class TheoryCard:
     ModEv: Literal["EXA", "TRN"]  # DGLAP evolution solution method (e.g. EXA or TRN)
     XIR: float  # Renormalization scale over the hard scattering scale ratio
     XIF: float  # Factorization scale over the hard scattering scale ratio
-    NfFF: int  # Number of active flavors, only for FFNS or FFN0 schemes
     QED: int  # Max order of alpha_qed in the evolution
     Q0: float  # [GeV] Parametrization scale for the fit (and the photon)
     mc: float  # [GeV] charm mass
@@ -52,9 +55,10 @@ class TheoryCard:
     Comments: str  # Comments on the theory
     # Definition of the reference scale for alpha_s and alpha_qed
     alphas: float  # Value of alpha_s at the scale Qref
-    alphaqed: float  # Values of alpha QED at the scale Qref
+    alphaqed: float  # Running (MSbar) alpha_em at the scale Qref, used by EKO and the photon
     Qref: float  # [GeV] Reference scale for alphas and alphaqed
     XIA: float = 1.0  # Fragmentation scale over the hard scattering scale ratio
+    NfFF: Optional[int] = None  # Number of active flavors, only for FFNS or FFN0 schemes
     nfref: Optional[int] = None  # nf at Qref (its default depend on Qref)
     MaxNfPdf: Optional[int] = 5  # Used by pineko and the photon module to define the thresholds
     ## Fit theory parameters default
@@ -77,9 +81,10 @@ class TheoryCard:
     # N3LO anomalous dimension variations
     n3lo_ad_variation: Optional[list] = dataclasses.field(default_factory=lambda: 7 * [0])
     # N3LO coefficient functions variation: -1 = lower bound, 0 = central, 1 = upper bound
-    n3lo_cf_variation: Optional[int] = 0
+    # They are ordered as [C2g, C2q, CLg, CLq]
+    n3lo_cf_variation: Optional[list] = dataclasses.field(default_factory=lambda: 4 * [0])
     # N3LO splitting functions approximation: if True use the FHMRUVV parametrization, otherwise use EKO parametrization.
-    use_fhmruvv: Optional[bool] = False
+    use_fhmruvv: Optional[bool] = True
     ###### Keys for compatibility with old NNPDF theories, their values will be dropped immediately after reading to avoid problems
     ###### they will be set to ``None`` immediately after loading the theory
     MaxNfAs: Optional[int] = None
@@ -103,6 +108,24 @@ class TheoryCard:
             if self.Qedref != self.Qref:
                 self._raise_or_warn(
                     f"Trying to use {self.ID} with {self.Qedref} != {self.Qref}. This is not supported!"
+                )
+
+        if self.QED > 0:
+            # alphaqed is the starting value of the running of alpha_em, so it must not be
+            # the fixed coupling of the G_mu scheme
+            alpha_gmu = (
+                math.sqrt(2) * self.GF * self.MW**2 * (1 - self.MW**2 / self.MZ**2) / math.pi
+            )
+            # The two differ by about 3% at MZ, so agreement within 0.1% signals a card
+            # where alpha_Gmu was written in alphaqed
+            if (
+                abs(self.alphaqed / alpha_gmu - 1) < 0.001
+                and self.ID not in THEORIES_SKIP_QED_CHECK
+            ):
+                raise TheoryCardError(
+                    f"Theory: {self.ID}, error: alphaqed = 1/{1 / self.alphaqed:.2f} is within 0.1% "
+                    f"of alpha_Gmu = 1/{1 / alpha_gmu:.2f} computed from GF, MW and MZ. "
+                    "alphaqed must be the running MSbar coupling alpha_em(Qref)."
                 )
 
         if self.XIF == 1 and self.ModSV is not None:

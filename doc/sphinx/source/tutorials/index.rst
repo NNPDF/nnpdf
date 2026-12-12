@@ -45,6 +45,7 @@ Closure tests
    :maxdepth: 1
 
    ./closuretest.rst
+   ./inconsistent_closuretests.rst
    ./closureestimators.rst
 
 Special PDF sets
@@ -67,3 +68,4 @@ Miscellaneous
    ./addspecialgrouping.rst
    ./conda.rst
    ./futuretests.rst
+   ./data-implementation.rst

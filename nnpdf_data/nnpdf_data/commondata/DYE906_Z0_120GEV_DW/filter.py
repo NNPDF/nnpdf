@@ -5,9 +5,8 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from nnpdf_data.filter_utils.correlations import covmat_to_artunc
 from nnpdf_data.filter_utils.hera_utils import commondata
-from nnpdf_data.filter_utils.utils import prettify_float
+from nnpdf_data.filter_utils.utils import prettify_float, covmat_to_artunc
 
 yaml.add_representer(float, prettify_float)
 
@@ -36,7 +35,7 @@ def is_symmetric(mat: np.ndarray) -> np.bool_:
 
 @dataclass
 class E906_DW_RATIO_commondata(commondata):
-    def __init__(self, data: pd.DataFrame, dataset_name: str, process: str):
+    def __init__(self, data: pd.DataFrame, dataset_name: str, process: str, nuclear: bool = True):   
 
         self.central_values = data["sigr"].astype(float).to_numpy()
         # Kinematic quantities.
@@ -74,18 +73,19 @@ class E906_DW_RATIO_commondata(commondata):
             systypes.append(("ADD", "CORR"))
             syst[col_name] = artunc[col_name]
 
-        # Compute the point-to-point uncertainties
-        nrep = 100
-        norm = np.sqrt(nrep)
-        norm = 100
-        dfN, dfp = nuclear_uncert_dw(
-            Path("rawdata/nuclear_ite/output/tables/group_result_table.csv"),
-            Path("rawdata/proton_ite/output/tables/group_result_table.csv"),
-        )
-        for rep in range(1, nrep + 1):
-            Delta = (dfN[f"rep_{rep:05d}"] - dfp["theory_central"]) / norm
-            syst[f"DEUTERON{rep:03d}"] = Delta
-            systypes.append(("ADD", f"DEUTERON{rep:03d}"))
+        # Compute the point-to-point deuteron uncertainties (not in the ``nucl`` variant)
+        if nuclear:
+            nrep = 100
+            norm = np.sqrt(nrep)
+            norm = 100
+            dfN, dfp = nuclear_uncert_dw(
+                Path("rawdata/nuclear_ite/output/tables/group_result_table.csv"),
+                Path("rawdata/proton_ite/output/tables/group_result_table.csv"),
+            )
+            for rep in range(1, nrep + 1):
+                Delta = (dfN[f"rep_{rep:05d}"] - dfp["theory_central"]) / norm
+                syst[f"DEUTERON{rep:03d}"] = Delta
+                systypes.append(("ADD", f"DEUTERON{rep:03d}"))
 
         self.systematic_uncertainties = syst.astype(float).to_numpy()
         self.systypes = systypes
@@ -95,12 +95,17 @@ class E906_DW_RATIO_commondata(commondata):
 
 def main():
     data = readdata()
-    # First create the commondata variant without the nuclear uncertainties.
+    # Default variant, with the deuteron uncertainties.
     DYE906 = E906_DW_RATIO_commondata(data, "DYE906_Z0", "Z0")
     DYE906.write_new_commondata(
         Path("data.yaml"), Path("kinematics.yaml"), Path("uncertainties.yaml")
     )
-
+    # ``nucl`` variant, without the deuteron uncertainties, which are accounted for
+    # by the nuclear theory covariance matrix.
+    DYE906_nucl = E906_DW_RATIO_commondata(data, "DYE906_Z0", "Z0", nuclear=False)
+    DYE906_nucl.write_new_commondata(
+        Path("data.yaml"), Path("kinematics.yaml"), Path("uncertainties_nucl.yaml")
+    )
 
 if __name__ == "__main__":
     main()

@@ -99,11 +99,16 @@ $\phi$ by {@processed_metadata_group@}
 {@plot_fits_groups_data_phi@}
 {@endwith@}
 
+
+
 Dataset plots
 -------------
 {@with matched_datasets_from_dataspecs@}
 [Plots for {@dataset_name@}]({@dataset_report report@})
 {@endwith@}
+
+[Mismatched datasets]({@mismatched_information report@})
+--------------------
 
 Positivity
 ----------
@@ -111,10 +116,13 @@ Positivity
 {@plot_dataspecs_positivity@}
 {@endwith@}
 
-Dataset differences and cuts
-----------------------------
+Dataset differences, cuts, variants
+-----------------------------------
 {@print_dataset_differences@}
+### Differences in cuts
 {@print_different_cuts@}
+### Variant differences
+{@print_different_variants@}
 
 Code versions
 -------------

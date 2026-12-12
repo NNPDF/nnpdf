@@ -49,8 +49,8 @@ from validobj.custom import Parser
 
 from .coredata import KIN_NAMES, CommonData
 from .process_options import ValidProcess
-from .utils import parse_yaml_inp, quick_yaml_load
-from .validphys_compatibility import legacy_to_new_map, new_to_legacy_map, path_commondata
+from .utils import DEFAULT_PATH_VPDATA, parse_yaml_inp, quick_yaml_load
+from .validphys_compatibility import legacy_to_new_map, new_to_legacy_map
 
 try:
     from validphys.plotoptions.plottingoptions import PlottingOptions, labeler_functions
@@ -78,6 +78,7 @@ log = logging.getLogger(__name__)
 
 KINLABEL_LATEX = {
     "DIJET": ("\\eta", "$\\m_{1,2} (GeV)", "$\\sqrt{s} (GeV)"),
+    "DIJET_3D": ("$y_b$", "$y^*$", "\\m_{1,2} (GeV)"),
     "DIS": ("$x$", "$Q^2 (GeV^2)$", "$y$"),
     "DYP": ("$y$", "$M^2 (GeV^2)$", "$\\sqrt{s} (GeV)$"),
     "EWJ_JPT": ("$p_T (GeV)$", "$M^2 (GeV^2)$", "$\\sqrt{s} (GeV)$"),
@@ -108,6 +109,8 @@ KINLABEL_LATEX = {
     "SINGLETOP": ("$y$", "$m_t^2 (GeV^2)$", "$\\sqrt{s} (GeV)$"),
     "DY_MLL": ("$M_{ll} (GeV)$", "$M_{ll}^2 (GeV^2)$", "$\\sqrt{s} (GeV)$"),
     "DY_W_ETA": ("$abs_\\eta$", "$M_W^2 (GeV^2)$", "$\\sqrt{s} (GeV)$"),
+    "DY_W_MT": ("$M_T (GeV)$", "$M_W^2 (GeV^2)$", ""),
+    "DY_W_MT_ETA": ("$abs_\\eta$", "$M_T (GeV)$",  ""),
 }
 
 PROCESS_DESCRIPTION_LABEL = {
@@ -131,12 +134,15 @@ PROCESS_DESCRIPTION_LABEL = {
     "EWJ_MLL": "Jet Mass Distribution",
     "EWK_MLL": "Drell-Yan Mass Distribution",
     "DIJET": "Dijets Invariant Mass and Rapidity Distribution",
+    "DIJET_3D": "Dijet triple-differential Invariant Mass and Rapidities Distribution",
     "DYP": "Fixed-Target Drell-Yan",
     "JET_POL": "Inclusive Jet longitudinal double-spin asymmetry",
     "DIJET_POL": "Dijets longitudinal double-spin asymmetry",
     "SHP_ASY": "double spin asymmetry in single hadron production",
     "DY_MLL": "Drell-Yan Mass Distribution of Lepton Pairs",
     "DY_W_ETA": "Drell-Yan W boson rapidity distribution",
+    "DY_W_MT": "Drell-Yan W boson transverse mass distribution",
+    "DY_W_MT_ETA": "Drell-Yan W boson double-differential transverse mass and rapidity distribution",
 }
 
 
@@ -220,27 +226,28 @@ class TheoryMeta:
     in order to match the experimental data.
 
     In addition there are other flags that can affect how the fktables are read or used:
+    
     - operation: defines the operation to apply to the outer list
     - shifts: mapping with the single fktables and their respective shifts
-              useful to create "gaps" so that the fktables and the respective experimental data
-              are ordered in the same way (for instance, when some points are missing from a grid)
+        useful to create "gaps" so that the fktables and the respective experimental data
+        are ordered in the same way (for instance, when some points are missing from a grid)
 
     This class is inmutable, what is read from the commondata metadata should be considered final
 
     Example
     -------
     >>> from nnpdf_data.commondataparser import TheoryMeta
-    ... from validobj import parse_input
-    ... from ruamel.yaml import YAML
-    ... theory_raw = '''
+    >>> from validobj import parse_input
+    >>> from ruamel.yaml import YAML
+    >>> theory_raw = '''
     ... FK_tables:
     ...   - - fk1
     ...   - - fk2
     ...     - fk3
     ... operation: ratio
     ... '''
-    ... theory = YAML(typ='safe').load(theory_raw)
-    ... parse_input(theory, TheoryMeta)
+    >>> theory = YAML(typ='safe').load(theory_raw)
+    >>> parse_input(theory, TheoryMeta)
     TheoryMeta(FK_tables=[['fk1'], ['fk2', 'fk3']], operation='RATIO', shifts = None, conversion_factor=1.0, comment=None, normalization=None))
     """
 
@@ -294,9 +301,10 @@ class TheoryMeta:
 class Variant:
     """The new commondata format allow the usage of variants
     A variant can overwrite a number of keys, as defined by this dataclass:
-        data_uncertainties
-        theory
-        data_central
+    
+    - data_uncertainties
+    - theory
+    - data_central
 
     This class may overwrite *some* other keys for the benefit of reproducibility
     of old NNPDF fits, but the usage of these features is undocumented and discouraged.
@@ -379,6 +387,14 @@ class ValidKinematics:
 ### Observable and dataset definitions
 @dataclasses.dataclass(frozen=True, eq=True)
 class ObservableMetaData:
+    """Class holding all the information at the level of the final observables.
+    This is the object referenced by the NNPDF names usually seen in a runcard.
+
+    Note that this class depends on having been instantiated out of a set of data
+    (i.e., using the SetMetaData.select_observable("<OBS>") method) since a lot
+    of the metadata can be applicable to more than one dataset.
+    """
+
     observable_name: str
     observable: dict
     ndata: int
@@ -625,7 +641,7 @@ class ObservableMetaData:
                 for i in range(3 - ncol):
                     dbin[f"extra_{i}"] = d
 
-            kin_dict[bin_index] = pd.DataFrame(dbin).stack()
+            kin_dict[bin_index] = pd.DataFrame(dbin).stack().dropna()
 
         if len(kin_dict) != self.ndata:
             raise ValueError(
@@ -638,6 +654,10 @@ class ObservableMetaData:
     @property
     def nnpdf_metadata(self):
         return self._parent.nnpdf_metadata
+
+    @property
+    def nnpdf31_process(self):
+        return self.nnpdf_metadata.get("nnpdf31_process")
 
     @property
     def setname(self):
@@ -658,6 +678,17 @@ class ObservableMetaData:
     @property
     def name(self):
         return f"{self.setname}_{self.observable_name}"
+
+    @property
+    def description(self):
+        return self.observable.get("description", self.name)
+
+    @property
+    def inspire_url(self):
+        """Return the iNSPIRE URL for this dataset, or None if not available."""
+        if self._parent.iNSPIRE is None:
+            return None
+        return self._parent.iNSPIRE.url or None
 
     @property
     def is_ported_dataset(self):
@@ -801,10 +832,14 @@ class SetMetaData:
     arXiv: Optional[ValidReference] = None
     iNSPIRE: Optional[ValidReference] = None
     hepdata: Optional[ValidReference] = None
+    metadata_file: Optional[Path] = None
 
     @property
     def folder(self):
-        return path_commondata / self.setname
+        if self.metadata_file is not None:
+            return self.metadata_file.parent
+        else:
+            return DEFAULT_PATH_VPDATA / self.setname
 
     @property
     def cm_energy(self):
@@ -865,7 +900,10 @@ If this is a mistake, please use '{new_name}' instead. E.g.,
 @cache
 def parse_set_metadata(metadata_file):
     """Read the metadata file"""
-    return parse_yaml_inp(metadata_file, SetMetaData)
+    ret = parse_yaml_inp(metadata_file, SetMetaData)
+    # Burn the path to the metadata file before returning
+    object.__setattr__(ret, "metadata_file", metadata_file)
+    return ret
 
 
 @cache
@@ -888,6 +926,18 @@ def parse_new_metadata(metadata_file, observable_name, variant=None):
     return metadata
 
 
+def _check_if_statistical(col):
+    """Receives the header of a column of the uncertainties dataframe which includes:
+    (name of the uncertainty, treatment, type)
+    Returns true if and only if the column name stats with "stat",
+    its treatment is additive and it is not correlated (type == UNCORR)
+    """
+    if col[0].lower() == "stat":
+        assert col[1] == "ADD" and col[2] == "UNCORR"
+        return True
+    return False
+
+
 def load_commondata(metadata):
     """
 
@@ -898,22 +948,24 @@ def load_commondata(metadata):
     (i.e., an observable from a data publication) correspond to one single observable
     inside a folder which is named as "<experiment>_<process>_<energy>_<extra>"
     The observable is defined by a last suffix of the form "_<obs>" so that the full name
-    of the dataset is always:
+    of the dataset is always::
 
         "<experiment>_<process>_<energy>{_<extra>}_<obs>"
 
     where <extra> is optional.
 
     This function right now works under the assumotion that the folder/observable
-    is separated in the last _ so that:
+    is separated in the last _ so that::
+
         folder_name = <experiment>_<process>_<energy>{_<extra>}
+
     but note that this convention is still not fully defined.
 
     This function returns a commondata object constructed by parsing the metadata.
 
     Once a variant is selected, it can no longer be changed
 
-    Note that this function reproduces `parse_commondata` below, which parses the
+    Note that this function reproduces ``parse_commondata`` below, which parses the
     _old_ file format
     """
     # Before loading, apply the checks
@@ -927,9 +979,7 @@ def load_commondata(metadata):
     kin_df = metadata.load_kinematics()
 
     # Once we have loaded all uncertainty files, let's check how many sys we have
-    nsys = len(
-        [i for i in uncertainties_df.columns.get_level_values(0) if not i.startswith("stat")]
-    )
+    nsys = len([i for i in uncertainties_df.columns if not _check_if_statistical(i)])
 
     # Backwards-compatibility
     # Finally, create the commondata by merging the dataframes in the old commondata_table
@@ -946,7 +996,7 @@ def load_commondata(metadata):
     new_columns = []
     systypes = {"treatment": [], "name": []}
     for col in uncertainties_df.columns:
-        if col[0].startswith("stat"):
+        if _check_if_statistical(col):
             new_columns.append("stat")
         else:
             # if it is syst add the ADD/MULT information

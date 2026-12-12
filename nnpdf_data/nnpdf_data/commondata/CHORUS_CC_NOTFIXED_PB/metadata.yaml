@@ -1,6 +1,6 @@
 setname: CHORUS_CC_NOTFIXED_PB
-version: 2
-version_comment: Port of old commondata and Hepdata implementation
+version: 3
+version_comment: Added the nucl variant (legacy without CHORUSISOTARGCOR), to be used with a nuclear theory covariance matrix.
 nnpdf_metadata:
   nnpdf31_process: DIS CC
   experiment:
@@ -73,6 +73,10 @@ implemented_observables:
       data_uncertainties:
       - uncertainties_legacy_dw_NB-SIGMARED.yaml
       experiment: NUCLEAR
+    nucl:
+      data_uncertainties:
+      - uncertainties_nucl_NB-SIGMARED.yaml
+      experiment: CHORUS
   data_central: data_nb.yaml
   ported_from: CHORUSNB
 - observable_name: NU-SIGMARED
@@ -135,5 +139,9 @@ implemented_observables:
       data_uncertainties:
       - uncertainties_legacy_dw_NU-SIGMARED.yaml
       experiment: NUCLEAR
+    nucl:
+      data_uncertainties:
+      - uncertainties_nucl_NU-SIGMARED.yaml
+      experiment: CHORUS
   data_central: data_nu.yaml
   ported_from: CHORUSNU
