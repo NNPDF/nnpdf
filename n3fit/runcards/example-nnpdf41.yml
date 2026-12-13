@@ -102,7 +102,7 @@ theory:
 theorycovmatconfig:
   point_prescriptions: [7 point]
   user_covmat_path:
-     - wKShkHFXQgiPlPK6IPp55g==/merged_pc_covmat.csv
+     - CtRujuQTQDmTAqWAFQt6xQ==/tables/covariance_factors0_pc_merged_covmat.csv
      - CwjH2k8lQj6hQm_ochEKHg==/nuclear_covmat.csv
   pdf: 260313_kl_nnpdf41_hyopt
   use_thcovmat_in_fitting: true
@@ -182,20 +182,50 @@ added_filter_rules:
   reason: Avoid the region where resummation effects become important.
   rule: "pT >= 30"
 - dataset: ATLAS_1JET_7TEV_PTY-R06
-  reason: Power correction exceeds the experimental uncertainty at low pT
-  rule: not((y<0.5 and pT<=277) or (0.5<y<1.0 and pT<=252) or (1.0<y<1.5 and pT<=162))
+  reason:
+    Suppress the low-pT region where the central posterior power correction
+    exceeds experimental uncertainty.
+  rule: >-
+    (fabs(y) < 1.0 and pT > 304.0)
+    or (1.0 <= fabs(y) < 1.5 and pT > 183.0)
+    or (fabs(y) >= 1.5)
 - dataset: ATLAS_1JET_8TEV_R06_PTY
-  reason: Power correction exceeds the experimental uncertainty at low pT
-  rule: not((y<0.5 and pT<=304) or (0.5<y<1.0 and pT<=277) or (1.0<y<1.5 and pT<=277) or (1.5<y<2.0 and pT<=228) or (2.0<y<2.5 and pT<=183) or (y>2.5 and pT<=108))
+  reason: >-
+    Suppress the low-pT region where the central posterior power correction
+    exceeds experimental uncertainty.
+  rule: >-
+    (fabs(y) < 1.0 and pT > 304.0)
+    or (1.0 <= fabs(y) < 1.5 and pT > 277.0)
+    or (1.5 <= fabs(y) < 2.0 and pT > 252.0)
+    or (2.0 <= fabs(y) < 2.5 and pT > 205.0)
+    or (fabs(y) >= 2.5 and pT > 125.0)
 - dataset: CMS_1JET_7TEV_R07-PTY
-  reason: Power correction exceeds the experimental uncertainty at low pT
-  rule: not((y<0.5 and pT<=286) or (0.5<y<1.0 and pT<=286) or (1.0<y<1.5 and pT<=258.5) or (1.5<y<2.0 and pT<=185))
+  reason: >-
+    Suppress the low-pT region where the central posterior power correction
+    exceeds experimental uncertainty.
+  rule: >-
+    (fabs(y) < 1.0 and pT > 286.0)
+    or (1.0 <= fabs(y) < 1.5 and pT > 258.5)
+    or (1.5 <= fabs(y) < 2.0 and pT > 185.0)
+    or (fabs(y) >= 2.0 and pT > 123.5)
 - dataset: CMS_1JET_8TEV_PTY
-  reason: Power correction exceeds the experimental uncertainty at low pT
-  rule: not((y<0.5 and pT<=412.5) or (0.5<y<1.0 and pT<=412.5) or (1.0<y<1.5 and pT<=412.5) or (1.5<y<2.0 and pT<=315) or (2.0<y<2.5 and pT<=258.5) or (y>2.5 and pT<=143))
+  reason: >-
+    Suppress the low-pT region where the central posterior power correction
+    exceeds experimental uncertainty.
+  rule: >-
+    (fabs(y) < 1.0 and pT > 449.0)
+    or (1.0 <= fabs(y) < 1.5 and pT > 487.5)
+    or (1.5 <= fabs(y) < 2.0 and pT > 378.5)
+    or (2.0 <= fabs(y) < 2.5 and pT > 286.0)
+    or (fabs(y) >= 2.5 and pT > 163.5)
 - dataset: CMS_1JET_13TEV_DIF_PT-Y-R07
-  reason: Power correction exceeds the experimental uncertainty at low pT
-  rule: not((y<0.5 and pT<=362.5) or (0.5<y<1.0 and pT<=362.5) or (1.0<y<1.5 and pT<=362.5) or (1.5<y<2.0 and pT<=301))
+  reason: >-
+    Suppress the low-pT region where the central posterior power correction
+    exceeds experimental uncertainty.
+  rule: >-
+    (fabs(y) < 1.0 and pT > 431.5)
+    or (1.0 <= fabs(y) < 1.5 and pT > 362.5)
+    or (fabs(y) >= 1.5 and pT > 301.0)
   
 ################################################################################
 debug: false
