@@ -10,11 +10,14 @@ whenever a fit runcard contains a ``theorycovmatconfig``.
 import numpy as np
 import pytest
 
+from reportengine.configparser import ConfigError
 from reportengine.table import savetable
 from validphys.api import API
 
 # Basename the fixture looks up when reading a user covmat from disk.
 USER_COVMAT_FILENAME = "test_user_covmat.csv"
+# A second copy, used to test that a list of user covmats is summed.
+USER_COVMAT_FILENAME_2 = "test_user_covmat_2.csv"
 POINT_PRESCRIPTION = "3 point"
 
 
@@ -39,6 +42,7 @@ def user_covmat_on_disk(tmp_path_factory, thcovmat_config):
     # Path must be relative to cwd because ``Loader.check_vp_output_file`` rejects absolute paths.
     path = tmp_path_factory.mktemp("user_covmat")
     savetable(covmat, path / USER_COVMAT_FILENAME)
+    savetable(covmat, path / USER_COVMAT_FILENAME_2)
     return path, covmat
 
 
@@ -56,8 +60,35 @@ def user_covmat_on_disk(tmp_path_factory, thcovmat_config):
         ({"user_covmat_path": USER_COVMAT_FILENAME}, 1.0),
         # User covmat only, rescaled by ``mult_factor``.
         ({"user_covmat_path": USER_COVMAT_FILENAME, "mult_factor": 2.5}, 2.5),
+        # A list of user covmats, summed.
+        ({"user_covmat_path": [USER_COVMAT_FILENAME, USER_COVMAT_FILENAME_2]}, 2.0),
+        # A list of user covmats, each with its own factor.
+        (
+            {
+                "user_covmat_path": [USER_COVMAT_FILENAME, USER_COVMAT_FILENAME_2],
+                "mult_factor": [1.0, 0.5],
+            },
+            1.5,
+        ),
+        # Scale variations and a list of user covmats, each with its own factor.
+        (
+            {
+                "point_prescriptions": [POINT_PRESCRIPTION],
+                "user_covmat_path": [USER_COVMAT_FILENAME, USER_COVMAT_FILENAME_2],
+                "mult_factor": [2.0, 0.5],
+            },
+            3.5,
+        ),
     ],
-    ids=["scalevar_and_user", "scalevar_only", "user_only", "user_only_rescaled"],
+    ids=[
+        "scalevar_and_user",
+        "scalevar_only",
+        "user_only",
+        "user_only_rescaled",
+        "user_list",
+        "user_list_rescaled",
+        "scalevar_and_user_list",
+    ],
 )
 def test_nnfit_theory_covmat(
     monkeypatch, thcovmat_config, user_covmat_on_disk, covmat_config, expected_factor
@@ -85,3 +116,35 @@ def test_nnfit_theory_covmat(
 
     expected = scalevar_covmat.reindex(index=covmat.index, columns=covmat.columns)
     np.testing.assert_allclose(covmat.to_numpy(), expected_factor * expected.to_numpy(), rtol=1e-8)
+
+@pytest.mark.parametrize(
+    ("covmat_config", "message"),
+    [
+        # a single factor is ambiguous with several user covmats
+        (
+            {
+                "user_covmat_path": [USER_COVMAT_FILENAME, USER_COVMAT_FILENAME_2],
+                "mult_factor": 2.0,
+            },
+            "one factor for each",
+        ),
+        (
+            {
+                "user_covmat_path": [USER_COVMAT_FILENAME, USER_COVMAT_FILENAME_2],
+                "mult_factor": [1.0],
+            },
+            "same length",
+        ),
+        ({"user_covmat_path": [USER_COVMAT_FILENAME, USER_COVMAT_FILENAME]}, "more than once"),
+    ],
+    ids=["scalar_with_list", "wrong_length", "duplicated_path"],
+)
+def test_user_covmat_config_errors(
+    monkeypatch, thcovmat_config, user_covmat_on_disk, covmat_config, message
+):
+    """Invalid combinations of ``user_covmat_path`` and ``mult_factor`` are rejected."""
+    covmat_dir, _ = user_covmat_on_disk
+    monkeypatch.chdir(covmat_dir)
+    with pytest.raises(ConfigError, match=message):
+        API.nnfit_theory_covmat(**covmat_config, **thcovmat_config)
+        

@@ -1,0 +1,54 @@
+********************************************************************************
+SetName: NUTEV_CC_NOTFIXED_FE_NU-SIGMARED
+Author: Juan Rojo <j.rojo@vu.nl>
+Date: December 2026
+CodesUsed: ccdis-massive-nnlo v1.3.0 (Caola, Gambuti, Link, arXiv:2606.21702), nutev_kfactors_cgl.py
+TheoryInput: NNPDF4.1 NNLO (theory 41000000) parameters; FFN nf=3 with alphas(nf=3), mc(pole)=1.502 GeV, muR=muF=Q, iron Z=23.403 A=49.618, no TMC
+PDFset: NNPDF40_nnlo_pch_as_01180_nf_3
+Warnings: K=sigma(NNLO)/sigma(NLO), second column = Vegas error; purely massive (FFN nf=3) K-factor, which differs from a consistent FONLL-C one; no charm-initiated contributions (perturbative charm); 0 = bin fails Q2>3.49 or W2>12.5 (not computed)
+********************************************************************************
+  0.000000  0.0e+00
+  0.000000  0.0e+00
+  0.998201  6.0e-06
+  1.021293  3.1e-06
+  1.038294  3.3e-06
+  0.000000  0.0e+00
+  0.989800  1.0e-05
+  0.988038  4.6e-06
+  1.002304  1.2e-06
+  1.021269  1.4e-06
+  0.000000  0.0e+00
+  0.974548  8.8e-06
+  0.977104  4.0e-06
+  0.991397  1.5e-06
+  1.011442  1.1e-06
+  0.000000  0.0e+00
+  1.005599  9.8e-06
+  0.999388  4.7e-06
+  1.007663  1.6e-06
+  1.022695  1.3e-06
+  1.010197  1.5e-05
+  0.990007  7.1e-06
+  0.987977  3.9e-06
+  0.995061  2.0e-06
+  1.009704  1.4e-06
+  0.988034  1.3e-05
+  0.972857  6.5e-06
+  0.976378  3.8e-06
+  0.986042  2.2e-06
+  1.002200  1.8e-06
+  0.000000  0.0e+00
+  1.007880  8.4e-06
+  1.001114  4.5e-06
+  1.005046  2.0e-06
+  1.017221  1.4e-06
+  1.001817  1.2e-05
+  0.990259  6.5e-06
+  0.988645  3.9e-06
+  0.993579  2.4e-06
+  1.006009  1.8e-06
+  0.980103  1.1e-05
+  0.972910  5.9e-06
+  0.976815  3.8e-06
+  0.985012  2.7e-06
+  0.999295  2.0e-06
