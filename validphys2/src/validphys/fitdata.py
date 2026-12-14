@@ -12,7 +12,6 @@ import pathlib
 import numpy as np
 import pandas as pd
 
-from nnpdf_data import legacy_to_new_map
 from reportengine import collect
 from reportengine.checks import CheckError, make_argcheck
 from reportengine.floatformatting import ValueErrorTuple
@@ -282,6 +281,7 @@ fits_replica_data = collect('replica_data', ('fits',))
 # Do collect in two parts so we get a list for each fit instead of a single list
 all_datasets = collect('dataset', ('data',))
 fits_datasets = collect('all_datasets', ('fits', 'fitinputcontext'))
+_fits_dataset_input = collect('data_input', ('fits', 'fitinputcontext'))
 
 
 @make_argcheck
@@ -311,6 +311,19 @@ def match_datasets_by_name(fits, fits_datasets):
     first_only = {k: firstds[k] for k in first_keys}
     second_only = {k: secondds[k] for k in seccond_keys}
     return DatasetComp(common, first_only, second_only)
+
+
+@_assert_two_fits
+def match_dataset_inputs_by_name(fits, _fits_dataset_input):
+    """Like :py:func:`match_datasets_by_name`, but matching the ``dataset_input`` s
+    of the two fits rather than the loaded datasets.
+
+    The values are :py:class:`validphys.core.DataSetInput` objects, which retain
+    the ``cfac`` key as written in the runcard (and resolved by
+    ``parse_dataset_input``). The loaded ``DataSetSpec`` does not because the
+    cfactors survive only as a path to the ``CF_*.dat`` files.
+    """
+    return match_datasets_by_name(fits, _fits_dataset_input)
 
 
 def _prepare_string(datalist, sort: bool = True):
@@ -428,61 +441,36 @@ def print_different_cuts(fits, test_for_same_cuts):
     return res.getvalue()
 
 
-def _dataset_inputs_by_name(fit):
-    """Return a mapp ``{dataset name: (variant, cfacs)}`` for every
-    ``dataset_input`` of ``fit``.
-
-    The keys are the new-format dataset names and therefore the same ones used by
-    match_datasets_by_name, regardless of whether the fit runcard was
-    written with legacy names.
-
-    The cfactors are returned as a sorted tuple, since the order in
-    which they are listed in the runcard is irrelevant.
-    """
-    res = {}
-    for ds in fit.as_input()["dataset_inputs"]:
-        name, map_variant = legacy_to_new_map(ds["dataset"], ds.get("sys"))
-        variant = ds.get("variant")
-        if variant is None or map_variant == "legacy_dw":
-            variant = map_variant
-        res[name] = (variant, tuple(sorted(ds.get("cfac", ()))))
-    return res
-
-
 @_assert_two_fits
 def test_for_same_variants(fits, match_datasets_by_name):
     """Given two fits, return a dictionary where keys are names of datasets with
     different variants and values are tuples (var_1, var_2) where var_i is the variant
     of the dataset used in fit i.
 
-    Only datasets included in both fits are considered, and they are sorted by
-    name so that the result does not depend on the iteration order.
+    Only datasets included in both fits are considered..
     """
-    first, second = (_dataset_inputs_by_name(fit) for fit in fits)
-    return {
-        ds: (first[ds][0], second[ds][0])
-        for ds in sorted(match_datasets_by_name.common)
-        if first[ds][0] != second[ds][0]
-    }
+    res = {}
+    for ds, (first, second) in sorted(match_datasets_by_name.common.items()):
+        variant_1 = first.commondata.metadata.applied_variant
+        variant_2 = second.commondata.metadata.applied_variant
+        if variant_1 != variant_2:
+            res[ds] = (variant_1, variant_2)
+    return res
 
 
 @_assert_two_fits
-def test_for_same_cfacs(fits, match_datasets_by_name):
+def test_for_same_cfacs(fits, match_dataset_inputs_by_name):
     """Given two fits, return a dictionary where keys are names of datasets to
     which a different set of cfactors is applied. Values are
     tuples (cfac_1, cfac_2) where cfac_i is the tuple of cfactors used in fit i.
-
-    Only datasets included in both fits are considered, and they are sorted by
-    name so that the result does not depend on the iteration order. The cfactors
-    themselves are compared irrespective of the order in which they are written
-    in the runcards.
     """
-    first, second = (_dataset_inputs_by_name(fit) for fit in fits)
-    return {
-        ds: (first[ds][1], second[ds][1])
-        for ds in sorted(match_datasets_by_name.common)
-        if first[ds][1] != second[ds][1]
-    }
+    res = {}
+    for ds, (first, second) in sorted(match_dataset_inputs_by_name.common.items()):
+        cfac_1 = tuple(sorted(first.cfac))
+        cfac_2 = tuple(sorted(second.cfac))
+        if cfac_1 != cfac_2:
+            res[ds] = (cfac_1, cfac_2)
+    return res
 
 
 @table
