@@ -2,7 +2,7 @@
 # Configuration file for n3fit
 #
 ################################################################################
-description: Runcard for the NNPDF4.1 series of fits -- last updated 12 December 2026; updated version of nuclear data sets; added external nuclear covariance matrix; added HT/PC covariance matrix; updated single-inclusive jet cuts.
+description: Runcard for the NNPDF4.1 series of fits -- last updated 12 December 2026; cuts of numerical origin lifted; 1% extra uncertainty on ZpT data removed; resummation K-factors added to ZpT data; EWK corrections added; ewk cuts lifted; updated version of nuclear data sets; added external nuclear covariance matrix; added HT/PC covariance matrix; updated single-inclusive jet cuts; no new data sets added.
 
 ################################################################################
 dataset_inputs:
