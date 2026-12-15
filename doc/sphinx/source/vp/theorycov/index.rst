@@ -94,6 +94,7 @@ More information
    ./runcard_layout.rst
    ./outputs.rst
    ./point_prescrip.rst
+   ./nuclear.rst
    ./power_corrections.rst
    ./tests.rst
    ./examples.rst
