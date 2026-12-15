@@ -1,5 +1,12 @@
+import pandas as pd
+
 from validphys.api import API
-from validphys.fitdata import print_different_cuts, print_systype_overlap
+from validphys.fitdata import (
+    print_different_cfacs,
+    print_different_cuts,
+    print_different_variants,
+    print_systype_overlap,
+)
 from validphys.tests.conftest import FIT_3REPLICAS, FIT_3REPLICAS_DCUTS
 
 
@@ -22,6 +29,50 @@ def test_print_different_cuts():
     # SLAC
     assert "34 out of 211" in res
     assert "5 out of 211" in res
+
+
+def test_print_different_variants():
+    """Checks that ``print_different_variants`` always returns a dataframe, and
+    that the dataframe is empty when the two fits use the same variants.
+
+    Two fits that are identical, and two fits that differ only in the k-factors
+    (``cfac``) applied to a dataset, both use the same variants, so in both
+    cases the table must be empty.
+    """
+    fits = ["fit_a", "fit_b"]
+
+    same = print_different_variants(fits, {})
+    assert isinstance(same, pd.DataFrame)
+    assert same.empty
+    assert list(same.columns) == fits
+
+    different = print_different_variants(fits, {"DATASET_A": ("legacy", "legacy_10")})
+    assert isinstance(different, pd.DataFrame)
+    assert not different.empty
+    assert list(different.columns) == fits
+    assert different.loc["DATASET_A"].tolist() == ["legacy", "legacy_10"]
+
+
+def test_print_different_cfacs():
+    """Checks that ``print_different_cfacs`` always returns a dataframe, that it
+    is empty when both fits apply the same cfactors, and that the cfactors are
+    rendered as a readable string (with no cfactor at all shown as ``none``).
+    """
+    fits = ["fit_a", "fit_b"]
+
+    same = print_different_cfacs(fits, {})
+    assert isinstance(same, pd.DataFrame)
+    assert same.empty
+    assert list(same.columns) == fits
+
+    different = print_different_cfacs(fits, {"DATASET_A": (("QCD",), ("EWK", "QCD"))})
+    assert isinstance(different, pd.DataFrame)
+    assert not different.empty
+    assert list(different.columns) == fits
+    assert different.loc["DATASET_A"].tolist() == ["QCD", "EWK, QCD"]
+
+    no_cfac = print_different_cfacs(fits, {"DATASET_A": ((), ("QCD",))})
+    assert no_cfac.loc["DATASET_A"].tolist() == ["none", "QCD"]
 
 
 def test_print_systype_overlap():

@@ -12,7 +12,6 @@ import pathlib
 import numpy as np
 import pandas as pd
 
-from nnpdf_data import legacy_to_new_map
 from reportengine import collect
 from reportengine.checks import CheckError, make_argcheck
 from reportengine.floatformatting import ValueErrorTuple
@@ -282,6 +281,7 @@ fits_replica_data = collect('replica_data', ('fits',))
 # Do collect in two parts so we get a list for each fit instead of a single list
 all_datasets = collect('dataset', ('data',))
 fits_datasets = collect('all_datasets', ('fits', 'fitinputcontext'))
+_fits_dataset_input = collect('data_input', ('fits', 'fitinputcontext'))
 
 
 @make_argcheck
@@ -311,6 +311,19 @@ def match_datasets_by_name(fits, fits_datasets):
     first_only = {k: firstds[k] for k in first_keys}
     second_only = {k: secondds[k] for k in seccond_keys}
     return DatasetComp(common, first_only, second_only)
+
+
+@_assert_two_fits
+def match_dataset_inputs_by_name(fits, _fits_dataset_input):
+    """Like :py:func:`match_datasets_by_name`, but matching the ``dataset_input`` s
+    of the two fits rather than the loaded datasets.
+
+    The values are :py:class:`validphys.core.DataSetInput` objects, which retain
+    the ``cfac`` key as written in the runcard (and resolved by
+    ``parse_dataset_input``). The loaded ``DataSetSpec`` does not because the
+    cfactors survive only as a path to the ``CF_*.dat`` files.
+    """
+    return match_datasets_by_name(fits, _fits_dataset_input)
 
 
 def _prepare_string(datalist, sort: bool = True):
@@ -407,7 +420,7 @@ def print_different_cuts(fits, test_for_same_cuts):
     first_fit, second_fit = fits
     if test_for_same_cuts:
         res.write(
-            "The following datasets are both included but have different kinematical cuts:\n\n"
+            "The following datasets are both included but have different kinematic cuts:\n\n"
         )
         for first, second in test_for_same_cuts:
             info = get_info(first.commondata)
@@ -423,45 +436,78 @@ def print_different_cuts(fits, test_for_same_cuts):
             )
         res.write('\n')
     else:
-        res.write("Datasets included in both fits have the same kinematical cuts.")
+        res.write("Datasets included in both fits have the same kinematic cuts.\n\n")
 
     return res.getvalue()
 
+
 @_assert_two_fits
 def test_for_same_variants(fits, match_datasets_by_name):
-    """Given two fits, return a dictionary of where keys are names of datatets with
-    different variants and keys are tuples (var_1, var_2) where var_i is the variant
+    """Given two fits, return a dictionary where keys are names of datasets with
+    different variants and values are tuples (var_1, var_2) where var_i is the variant
     of the dataset used in fit i.
+
+    Only datasets included in both fits are considered..
     """
-    c = match_datasets_by_name.common
-    first, second = fits
-    variants = dict()
-    different_variants = {}
-    for f in fits:
-        variants[f.name] = dict()
-        for ds in f.as_input()["dataset_inputs"]:
-            name, map_variant = legacy_to_new_map(ds["dataset"], ds.get("sys"))
-            variant = ds.get("variant")
-            if variant is None or map_variant == "legacy_dw":
-                variant = map_variant
-            variants[f.name][name] = variant
-    for ds in c:
-        if variants[first.name][ds] != variants[second.name][ds]:
-            different_variants[ds] = (variants[first.name][ds], variants[second.name][ds])
-    return different_variants
+    res = {}
+    for ds, (first, second) in sorted(match_datasets_by_name.common.items()):
+        variant_1 = first.commondata.metadata.applied_variant
+        variant_2 = second.commondata.metadata.applied_variant
+        if variant_1 != variant_2:
+            res[ds] = (variant_1, variant_2)
+    return res
+
+
+@_assert_two_fits
+def test_for_same_cfacs(fits, match_dataset_inputs_by_name):
+    """Given two fits, return a dictionary where keys are names of datasets to
+    which a different set of cfactors is applied. Values are
+    tuples (cfac_1, cfac_2) where cfac_i is the tuple of cfactors used in fit i.
+    """
+    res = {}
+    for ds, (first, second) in sorted(match_dataset_inputs_by_name.common.items()):
+        cfac_1 = tuple(sorted(first.cfac))
+        cfac_2 = tuple(sorted(second.cfac))
+        if cfac_1 != cfac_2:
+            res[ds] = (cfac_1, cfac_2)
+    return res
+
 
 @table
 def print_different_variants(fits, test_for_same_variants):
-    """Print a summary of the datasets that are included in both fits but have 
-    different variants."""
-    res = StringIO()
-    first_fit, second_fit = fits
+    """Print a summary of the datasets that are included in both fits but have
+    different variants.
+
+    One row per dataset whose variant differs between the two fits, with one
+    column per fit. This is a ``@table`` action, so a dataframe is returned in
+    all cases. When every dataset in the intersection of the fits uses the same variant
+    the dataframe is empty (only the two fit names as column headers).
+
+    Note that only the ``variant`` key is compared here. Two fits that differ
+    only in the ``cfac`` applied to a dataset use the same variants,
+    and so produce an empty table.
+    """
+    columns = [str(fit) for fit in fits]
     if not test_for_same_variants:
-        res.write("Datasets used in both fits have the same variants.")
-        return res.getvalue()
-    else:
-        variant_table = pd.DataFrame(test_for_same_variants, index=(first_fit, second_fit)).T
-        return variant_table
+        return pd.DataFrame(columns=columns)
+    return pd.DataFrame(test_for_same_variants, index=columns).T
+
+
+def _format_cfacs(cfacs):
+    """Format a tuple of cfactor names"""
+    return ", ".join(cfacs) if cfacs else "none"
+
+
+@table
+def print_different_cfacs(fits, test_for_same_cfacs):
+    """Print a summary of the datasets that are included in both fits but have
+    different cfactors applied."""
+    columns = [str(fit) for fit in fits]
+    if not test_for_same_cfacs:
+        return pd.DataFrame(columns=columns)
+    data = {ds: tuple(_format_cfacs(c) for c in cfacs) for ds, cfacs in test_for_same_cfacs.items()}
+    return pd.DataFrame(data, index=columns).T
+
 
 def fit_theory_covmat_summary(fit, fitthcovmat):
     """returns a table with a single column for the `fit`, with three rows
