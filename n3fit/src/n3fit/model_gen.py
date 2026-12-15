@@ -75,6 +75,7 @@ class ObservableWrapper:
     positivity: bool = False
     data: np.array = None
     rotation: ObsRotation = None  # only used for diagonal covmat
+    diagonal_invcovmat: bool = False  # invcovmat holds only the diagonals, (replicas, n)
 
     def _generate_loss(self, mask=None):
         """Generates the corresponding loss function depending on the values the wrapper
@@ -83,7 +84,12 @@ class ObservableWrapper:
             covmat_matrix = self.covmat
             invcovmat_matrix = self.invcovmat
             loss = losses.LossInvcovmat(
-                invcovmat_matrix, self.data, mask, covmat=covmat_matrix, name=self.name
+                invcovmat_matrix,
+                self.data,
+                mask,
+                covmat=covmat_matrix,
+                diagonal=self.diagonal_invcovmat,
+                name=self.name,
             )
         elif self.positivity:
             loss = losses.LossPositivity(name=self.name, c=self.multiplier)
@@ -288,6 +294,10 @@ def observable_generator(
         # For positivity we end here
         return layer_info
 
+    # In the diagonal basis validphys gives only the diagonals of the per-replica inverse
+    # covmats, so the stacked arrays are (replicas, n) instead of (replicas, n, n)
+    diagonal_invcovmat = invcovmat_tr is not None and np.ndim(invcovmat_tr) == 2
+
     out_tr = ObservableWrapper(
         spec_name,
         model_observables,
@@ -296,6 +306,7 @@ def observable_generator(
         invcovmat=invcovmat_tr,
         data=training_data,
         rotation=obsrot,
+        diagonal_invcovmat=diagonal_invcovmat,
     )
 
     out_vl = ObservableWrapper(
@@ -306,6 +317,7 @@ def observable_generator(
         invcovmat=invcovmat_vl,
         data=validation_data,
         rotation=obsrot,
+        diagonal_invcovmat=diagonal_invcovmat,
     )
 
     # experimental data has already been rotated if diagonal basis is requested

@@ -3,10 +3,15 @@ This module tests the mathematical functions in the n3fit backend
 and ensures they do the same thing as their numpy counterparts
 """
 
+import gc
 import operator
+import weakref
 
+import keras
 import numpy as np
+import pytest
 
+from n3fit.backends import clear_fold_state
 from n3fit.backends import operations as op
 
 # General parameters
@@ -164,3 +169,21 @@ def test_nansum():
     np.testing.assert_allclose(op.nansum(arr_nonan), np.nansum(arr_nonan))
     np.testing.assert_allclose(op.nansum(arr_nan), np.nansum(arr_nan))
     np.testing.assert_allclose(op.nansum(arr_axis_nan, axis=0), np.nansum(arr_axis_nan, axis=0))
+
+
+@pytest.mark.skipif(keras.backend.backend() != "tensorflow", reason="TensorFlow gradient registry")
+def test_release_traced_graphs():
+    import tensorflow as tf
+
+    @tf.custom_gradient
+    def square(x):
+        return x * x, lambda dy: 2 * x * dy
+
+    function = tf.function(lambda x: square(x))
+    graph = weakref.ref(function.get_concrete_function(tf.TensorSpec([], tf.float32)).graph)
+    del function
+    gc.collect()
+    assert graph() is not None
+
+    clear_fold_state()
+    assert graph() is None

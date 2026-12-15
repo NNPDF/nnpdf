@@ -158,13 +158,13 @@ class N3LHAPDFSet(LHAPDFSet):
         if replica is None or replica == 0 or self._is_t0:
             # We need generate output values for all replicas
             result = np.concatenate(
-                [m.predict({"pdf_input": mod_xgrid}) for m in self._lhapdf_set], axis=0
+                [_evaluate(m, {"pdf_input": mod_xgrid}) for m in self._lhapdf_set], axis=0
             )
             if replica == 0 or self._is_t0:
                 # We want _only_ the central value
                 result = np.mean(result, axis=0, keepdims=True)
         else:
-            result = self._lhapdf_set[replica - 1].predict({"pdf_input": mod_xgrid})
+            result = _evaluate(self._lhapdf_set[replica - 1], {"pdf_input": mod_xgrid})
 
         if flavours != "n3fit":
             # Ensure that the result has its flavour in the basis-defined order
@@ -212,6 +212,19 @@ class N3LHAPDFSet(LHAPDFSet):
         return ret
 
 
+def _evaluate(model, inputs):
+    """Evaluate a (single replica) model eagerly. ``model.predict`` traces and compiles a
+    new function for every model and every input shape, and keeps it: with one model per
+    replica and one x-grid per dataset, the hyperopt penalties and metrics then spend most
+    of a fold tracing on a single CPU thread while the GPUs remain idle, and the traced
+    functions pile up in memory.
+    """
+    from keras import ops
+
+    tensors = {k: ops.convert_to_tensor(v) for k, v in model._parse_input(inputs).items()}
+    return np.asarray(model(tensors, training=False))
+
+
 class N3PDF(PDF):
     """
     Creates a N3PDF object, extension of the validphys PDF object to perform calculation
@@ -226,6 +239,13 @@ class N3PDF(PDF):
         name: str
             name of the N3PDF object
     """
+
+    # ``PDF`` compares and hashes by name, which is the same ("n3fit") for every N3PDF even
+    # though each one wraps different models. Caches keyed on the PDF, like
+    # ``validphys.convolution.predictions``, would then return the predictions of the first
+    # N3PDF they saw (the first fold, or the first trial in the same process) for all others.
+    __eq__ = object.__eq__
+    __hash__ = object.__hash__
 
     def __init__(self, pdf_models, fit_basis=None, name="n3fit", Q=1.65):
         self.fit_basis = fit_basis
@@ -499,8 +519,10 @@ def compute_hyperopt_metrics(n3pdf, experimental_data) -> HyperoptMetrics:
             cds_list.append(cd)
             exp_cv.append(cd.central_values)
             # update list of th pred, for the central value and for each replica
-            th_cvs.append(central_predictions(datasetspec, n3pdf))
-            th_rep.append(predictions(datasetspec, n3pdf))
+            # Bypass the (unbounded) validphys caches: every fold builds a new N3PDF, and
+            # caching on it would keep each fold's replica models alive until the end
+            th_cvs.append(central_predictions.__wrapped__(datasetspec, n3pdf))
+            th_rep.append(predictions.__wrapped__(datasetspec, n3pdf))
 
     pred_cvs = pd.concat(th_cvs, axis=0, ignore_index=True)
     pred_rep = pd.concat(th_rep, axis=0, ignore_index=True)

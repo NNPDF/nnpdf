@@ -172,12 +172,15 @@ class _Masks(TupleComp):
         super().__init__(group_name, seed)
 
 
-def diagonal_masks(data, replica_trvlseed, dataset_inputs_covmat_t0_considered, diagonal_frac=0.75):
+def diagonal_masks(data, replica_trvlseed, diagonal_frac=0.75):
 
     nameseed = int(hashlib.sha256(str(data).encode()).hexdigest(), 16) % 10**8
     nameseed += replica_trvlseed
     rng = np.random.Generator(np.random.PCG64(nameseed))
-    ndata = len(dataset_inputs_covmat_t0_considered)
+    # Only the number of points (=eigenvalues) is needed. Depending on the t0
+    # covmat, using `dataset_inputs_covmat_t0_considered`, made reportengine
+    # rebuild full covmats in every replica's namespace.
+    ndata = sum(cd.ndata for cd in data.load_commondata())
 
     # construct training mask by selecting a fraction of the eigenvalues
     trmax = int(ndata * diagonal_frac)
@@ -365,9 +368,10 @@ def _inv_covmat_prepared(
     Returns
     -------
     covmat : np.ndarray
-        The covariance matrix (diagonal if diagonal_basis=True, full otherwise).
+        The covariance matrix. If diagonal_basis=True it is diagonal and only its
+        diagonal (1-D) is returned, otherwise the full matrix.
     inv_total : np.ndarray
-        The inverse of the covariance matrix.
+        The inverse of the covariance matrix (also only its diagonal if diagonal_basis=True).
     diag_rot : np.ndarray or None
         The rotation matrix (eigenvectors transposed) for diagonal basis transformation.
         Only returned when diagonal_basis=True, otherwise None.
@@ -388,8 +392,9 @@ def _inv_covmat_prepared(
         )
         diag_rot = eigensystem.iloc[:, 1:].values
         eig_vals = eigensystem["eig_val"].values
-        covmat = np.diag(eig_vals)
-        inv_total = np.diag(1 / eig_vals)
+        # Both matrices are diagonal: keep only the diagonals.
+        covmat = eig_vals
+        inv_total = 1 / eig_vals
     else:
         covmat = _hashed_dataset_inputs_fitting_covmat.array
         diag_inv_sqrt_total = 1 / np.sqrt(np.diag(covmat))
@@ -482,13 +487,14 @@ def fitting_data_dict(
         'expdata_true'
             non-replica data
         'covmat'
-            full covmat
+            full covmat (only its diagonal, 1-D, in the diagonal basis)
         'invcovmat_true'
-            inverse of the covmat (non-replica)
+            inverse of the covmat (non-replica, only its diagonal in the diagonal basis)
         'trmask'
             mask for the training data
         'invcovmat'
-            inverse of the covmat for the training data
+            inverse of the covmat for the training data (only its diagonal, 1-D, in the
+            diagonal basis)
         'ndata'
             number of datapoints for the training data
         'expdata'
@@ -524,8 +530,10 @@ def fitting_data_dict(
         # discard the eigenvalues below the set threshold
         tr_mask[eig_vals < threshold] = False
         vl_mask[eig_vals < threshold] = False
-        invcovmat_tr = inv_true[:, tr_mask][tr_mask, :]
-        invcovmat_vl = inv_true[:, vl_mask][vl_mask, :]
+        # The inverse covmat is diagonal in this basis: keep only its diagonal.
+        inv_diagonal = 1.0 / eig_vals
+        invcovmat_tr = inv_diagonal[tr_mask]
+        invcovmat_vl = inv_diagonal[vl_mask]
     else:
         # In the fittable datasets the fktables masked for 1-point datasets will be set to 0
         # Here we want to have the data both in training and validation,
