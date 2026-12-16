@@ -15,14 +15,12 @@ EVOLVEN3FIT_CONFIGS_DEFAULTS_TRN = {
     "ev_op_iterations": 1,
     "ev_op_max_order": (1, 0),
     "evolution_method": "truncated",
-    "inversion_method": "expanded",
     "n_integration_cores": 1,
 }
 
 EVOLVEN3FIT_CONFIGS_DEFAULTS_EXA = {
     "ev_op_max_order": (1, 0),
     "evolution_method": "iterate-exact",
-    "inversion_method": "exact",
     "n_integration_cores": 1,
 }
 

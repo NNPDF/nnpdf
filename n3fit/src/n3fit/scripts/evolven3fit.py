@@ -176,8 +176,9 @@ def main():
         }
         if args.ev_op_iterations is not None:
             op_card_info["configs"]["ev_op_iterations"] = args.ev_op_iterations
-        if not args.invexa:
-            op_card_info["configs"]["inversion_method"] = "expanded"
+        op_card_info["configs"]["inversion_method"] = "expanded"
+        if args.invexa:
+            op_card_info["configs"]["inversion_method"] = "exact"
         if args.actions == "produce_eko":
             tcard, opcard = eko_utils.construct_eko_cards(
                 nnpdf_theory, x_grid, op_card_info, theory_card_info, args.legacy40
