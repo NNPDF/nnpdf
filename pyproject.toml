@@ -71,7 +71,6 @@ reportengine = ">=0.32"
 packaging = "*"
 # Fit
 psutil = "*"
-tensorflow = "*"
 keras = "^3.1"
 tensorboard = "*" # keras requires tensorboard but some versions are missing the dependency
 eko = "^0.15.7"
@@ -99,6 +98,8 @@ fiatlux = {version = "*", optional = true}
 # without lhapdf
 pdfflow = {version = "^1.2.1", optional = true}
 lhapdf-management = {version = "^0.6", optional = true}
+# tensorflow
+tensorflow = { version = "*", optional = false}
 # torch
 torch = {version = "*", optional = true}
 # jax

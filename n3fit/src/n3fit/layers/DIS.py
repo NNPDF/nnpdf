@@ -1,26 +1,26 @@
 """
-    DIS layer
+DIS layer
 
-    This layer produces a DIS observable, which can consists of one or more fktables.
-    The rationale behind this layer is to keep all required operation in one single place
-    such that is easier to optimize or modify.
+This layer produces a DIS observable, which can consists of one or more fktables.
+The rationale behind this layer is to keep all required operation in one single place
+such that is easier to optimize or modify.
 
-    Comment on the branching based on the number of replicas:
-    This is purely for performance, masking the PDF is more efficient than padding the fk table
-    for one replica, and so is tensordot over einsum.
+Comment on the branching based on the number of replicas:
+This is purely for performance, masking the PDF is more efficient than padding the fk table
+for one replica, and so is tensordot over einsum.
 
-    Some timings done on snellius using tensorflow 2.15.0 and varying these 2 factors::
+Some timings done on snellius using tensorflow 2.15.0 and varying these 2 factors::
 
-     CPU\GPU | einsum | tensordot |
-     | -- | -- | -- |
-     | mask pdf | -  | 92 \ 65 |
-     |mask fk | 330 \ 53 \  | 177 \ 53 |
+ CPU\GPU | einsum | tensordot |
+ | -- | -- | -- |
+ | mask pdf | -  | 92 \ 65 |
+ |mask fk | 330 \ 53 \  | 177 \ 53 |
 
-    These timings are all for one replica.
+These timings are all for one replica.
 
-    Crucially, ``einsum`` is a requirement of the multireplica case, while ``tensordot`` gives a benefit of a factor of 2x for the single replica case.
-    Since this branching is required anyhow,
-    by masking the PDF for 1 replica instead of padding the fktable we get an extra factor of x2
+Crucially, ``einsum`` is a requirement of the multireplica case, while ``tensordot`` gives a benefit of a factor of 2x for the single replica case.
+Since this branching is required anyhow,
+by masking the PDF for 1 replica instead of padding the fktable we get an extra factor of x2
 
 """
 
@@ -80,7 +80,7 @@ class DIS(Observable):
             padded_fk: tensor
                 masked fk table of shape ndata, x, flavours)
         """
-        return op.einsum('fF, nFx -> nxf', mask, fk)
+        return op.einsum('nFx, fF -> nxf', fk, mask)
 
     def build(self, input_shape):
         super().build(input_shape)
