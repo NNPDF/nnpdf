@@ -4,11 +4,40 @@ n3fit - performs fit using ml external frameworks
 """
 
 import argparse
+from contextlib import contextmanager
 import logging
+import os
 import pathlib
 import re
 import shutil
 import sys
+import warnings
+
+# TODO:
+# The default backend is whatever the user sets as default for KERAS_BACKEND
+# otherwise, it defaults to tensorflow. After this PR, it will be torch.
+DEFAULT_BACKEND = os.environ.get("KERAS_BACKEND", "tensorflow")
+
+# n3fit intentionally keeps its command-line output quiet.  These must be set
+# before importing the fitting stack, which imports keras and may import tensorflow
+os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
+os.environ["ABSL_MIN_LOG_LEVEL"] = "3"
+warnings.filterwarnings("ignore")
+
+
+@contextmanager
+def _suppress_native_stderr():
+    """Hide the tensorflow startup diagnostics."""
+    stderr_fd = sys.stderr.fileno()
+    saved_stderr = os.dup(stderr_fd)
+    try:
+        with open(os.devnull, "w") as devnull:
+            os.dup2(devnull.fileno(), stderr_fd)
+        yield
+    finally:
+        os.dup2(saved_stderr, stderr_fd)
+        os.close(saved_stderr)
+
 
 import pandas as pd
 from ruamel.yaml import error
@@ -203,6 +232,19 @@ class N3FitConfig(Config):
             # vp-setupfit has already written the theory-covmat CSV. n3fit
             # should load it instead of rebuilding from scratch.
             N3FIT_FIXED_CONFIG['load_thcovmat_from_file'] = True
+
+        # We have the risk of some keras, with its default backend, being already imported by
+        # vp or reportengine before reaching this point.
+        # But we don't want to check here by importing it ourselves.
+        # TODO: find a solution to this egg and chicken problem
+        backend = file_content.get("keras_backend", DEFAULT_BACKEND)
+        # Check whether the backend in the runcard (if any) is the same as in the environment
+        environ_backend = os.environ.get("KERAS_BACKEND")
+        if environ_backend is not None and environ_backend != backend:
+            raise ConfigError(
+                f"If you want to run with {environ_backend}, make sure it is set in the runcard as `keras_backend:{environ_backend}`"
+            )
+        os.environ["KERAS_BACKEND"] = backend
 
         file_content.update(N3FIT_FIXED_CONFIG)
         return cls(file_content, *args, **kwargs)
@@ -417,7 +459,8 @@ class N3FitApp(App):
             self.environment.db_port = self.args["db_port"]
             self.environment.db_name = self.args["db_name"]
             self.environment.skip_md5_check = self.args["skip_md5_check"]
-            super().run()
+            with _suppress_native_stderr():
+                super().run()
         except N3FitError as e:
             log.error(f"Error in n3fit:\n{e}")
             sys.exit(1)
