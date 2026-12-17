@@ -32,8 +32,7 @@ equally operations are automatically converted to layers when used as such.
 
 from keras import backend as K
 from keras import ops as Kops
-from keras.layers import ELU, Input
-from keras.layers import Lambda as keras_Lambda
+from keras.layers import Input
 import numpy as np
 
 from validphys.convolution import OP
@@ -49,6 +48,7 @@ from keras.ops import (
     einsum,
     expand_dims,
     leaky_relu,
+    elu,
     reshape,
     nan_to_num,
     repeat,
@@ -61,8 +61,6 @@ from keras.ops import log as op_log
 from keras.ops import power as pow
 from keras.ops import take as gather
 from keras.ops import tensordot as tensor_product
-from keras.layers import multiply as op_multiply
-from keras.layers import subtract as op_subtract
 
 # isort: on
 
@@ -81,40 +79,6 @@ elif K.backend() == "tensorflow":
 
 dict_to_numpy_or_python = lambda ret: {k: tensor_to_numpy_or_python(i) for k, i in ret.items()}
 variable_to_numpy = lambda x: tensor_to_numpy_or_python(x.value)
-
-
-def as_layer(operation, op_args=None, op_kwargs=None, **kwargs):
-    """Wrap any operation as a keras layer
-
-    Note that a layer call argument takes only one argument, therefore
-    all extra arguments defining the operation must be given as part
-    of `op_args` (a list) and `op_kwargs` (a dict) and will be compiled
-    together with the operation
-
-    Parameters
-    ----------
-        operation: function
-            opertion to compute (its first argument must be for a tensor)
-        op_args: list
-            list of positional arguments for the operation
-        op_kwargs: dict
-            dict of optional arguments for the operation
-
-    Returns
-    -------
-        op_layer: layer
-            a keras layer that applies the operation upon call
-    """
-    if op_args is None:
-        op_args = []
-    if op_kwargs is None:
-        op_kwargs = {}
-
-    def apply_op(x):
-        return operation(x, *op_args, **op_kwargs)
-
-    op_layer = keras_Lambda(apply_op, **kwargs)
-    return op_layer
 
 
 # NNPDF operations
@@ -178,20 +142,12 @@ def numpy_to_input(numpy_array, name=None):
 
 
 def op_gather_keep_dims(tensor, indices, axis=0, **kwargs):
-    """A convoluted way of providing ``x[:, indices, :]``
-
-    From TF 2.4 onwards tensorflow is able to understand the syntax above for
-    both eager and non-eager tensors
-    """
+    """A convoluted way of providing ``x[:, indices, :]``"""
     if indices == -1:
         indices = tensor.shape[axis] - 1
 
-    def tmp(x):
-        y = gather(x, indices, axis=axis)
-        return Kops.expand_dims(y, axis=axis)
-
-    layer_op = as_layer(tmp)
-    return layer_op(tensor)
+    y = gather(tensor, indices, axis=axis)
+    return Kops.expand_dims(y, axis=axis)
 
 
 def flatten(x):
@@ -244,57 +200,36 @@ def swapaxes(tensor, source, destination):
     return Kops.transpose(tensor, indices)
 
 
-def elu(x, alpha=1.0, **kwargs):
-    new_layer = ELU(alpha=alpha, **kwargs)
-    return new_layer(x)
-
-
-def tensor_splitter(ishape, split_sizes, axis=2, name="splitter"):
+def tensor_splitter(itensor, split_sizes, axis=2):
     """
-    Generates a Lambda layer to apply the split operation to a given tensor shape.
+    Splits a tensor to a given tensor shape.
+
+    This is a wrapper around Keras' split function which takes the indices on
+    where to split, while tensorflow used to take the split sizes.
     This wrapper cannot split along the batch index (axis=0).
 
     Parameters
     ----------
-        ishape: list(int)
-            input shape of the tensor that will be split
+        itensor: keras.tensor
+            input tensor to be split
         split_sizes: list(int)
             size of each chunk
         axis: int
             axis along which the split will be applied
-        name: str
-            name of the layer
+
     Returns
     -------
-        sp_layer: layer
-            a keras layer that applies the split operation upon call
+        The split operation being applied to the input tensor
     """
     if axis < 1:
         raise ValueError("tensor_splitter wrapper can only split along non-batch dimensions")
 
-    # Check that we can indeed split this
-    if ishape[axis] != np.sum(split_sizes):
-        raise ValueError(
-            f"Cannot split tensor of shape {ishape} along axis {axis} in chunks of {split_sizes}"
-        )
+    if len(split_sizes) == 1:
+        return lambda x: [x]
 
-    # Output shape of each split
-    oshapes = []
     # Indices at which to put the splits
-    # NB: tensorflow's split function would've taken the split_sizes directly
-    # keras instead takes the index at where to split
-    indices = []
-    current_idx = 0
-
-    for xsize in split_sizes:
-        current_idx += xsize
-        indices.append(current_idx)
-        oshapes.append((*ishape[1:axis], xsize, *ishape[axis + 1 :]))
-
-    sp_layer = keras_Lambda(
-        lambda x: Kops.split(x, indices, axis=axis), output_shape=oshapes, name=name
-    )
-    return sp_layer
+    indices = np.cumsum(split_sizes)[:-1].tolist()
+    return Kops.split(itensor, indices, axis=axis)
 
 
 def nansum(x, *args, **kwargs):

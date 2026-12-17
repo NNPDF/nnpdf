@@ -79,7 +79,7 @@ class LossInvcovmat(MetaLayer):
         obs_diff_raw = self._y_true - y_pred
         # TODO: most of the time this is a y * I multiplication and can be skipped
         # benchmark how much time (if any) is lost in this in actual fits for the benefit of faster kfolds
-        obs_diff = op.op_multiply([obs_diff_raw, self.mask])
+        obs_diff = obs_diff_raw * self.mask
 
         # The experimental loss doesn't depend on replicas, so it doesn't have a replica axis and
         # must be treated separately
@@ -138,7 +138,7 @@ class LossPositivity(LossLagrange):
 
         f(x) = x if x > 0
         f(x) = alpha * (e^{x} - 1) if x < 0
-        
+
     This is done to avoid a big discontinuity in the derivative at 0 when
     the lagrange multiplier is very big.
     In practice this function can produce results in the range (-alpha, inf)

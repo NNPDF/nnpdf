@@ -380,9 +380,8 @@ class ModelTrainer:
         # however, each output layer might require a different subset, this is achieved by
         # splitting back the output
         # Input shape: (batch size, replicas, input array, flavours)
-        ishape = (1, len(self.replicas), input_arr.shape[0], FLAVOURS)
         xsizes = [i.shape[1] for i in inputs_unique]
-        sp_layer = op.tensor_splitter(ishape, xsizes, axis=2, name="splitter")
+        sp_layer = lambda x: op.tensor_splitter(x, xsizes, axis=2)
 
         return InputInfo(input_layer, sp_layer, inputs_idx)
 

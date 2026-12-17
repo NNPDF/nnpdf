@@ -133,10 +133,6 @@ def test_c_to_py_fun():
 
 
 # Tests operations
-def test_op_multiply():
-    numpy_check(op.op_multiply, operator.mul)
-
-
 def test_op_log():
     numpy_check(op.op_log, np.log, mode='single')
 

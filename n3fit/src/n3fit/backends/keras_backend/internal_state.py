@@ -29,6 +29,14 @@ def _internal_backend_clear():
 
 # Prepare Keras-backend dependent functions
 if kback == "torch":
+    # NB: features like dropout or regularizer were noticeable slower for torch
+    # wrt tensorflow, benchmarked on december 2026 (tf 2.22, torch 2.10)
+
+    # TODO:
+    # There are still some tests to do:
+    # 1. Tensorflow (perhaps also jax?) defautls to use the tensorfloat type
+    #    while pytorch uses full float 32 precision.
+    #    We can enable torch 32 float with cuda.matmul.allow_tf32, it will be fast but needs to be tested
 
     import torch
 
