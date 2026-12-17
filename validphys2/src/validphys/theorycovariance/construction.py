@@ -337,6 +337,9 @@ def compute_covs_pt_prescrip(point_prescription, name1, deltas1, name2=None, del
     elif point_prescription == 'power corrections':
         # Shifts computed from power corrected predictions
         s = covmat_power_corrections(deltas1, deltas2)
+    elif point_prescription.startswith('MW'):
+        # Theory uncertainty from W boson mass
+        s = covmat_3fpt(deltas1, deltas2)
     return s
 
 

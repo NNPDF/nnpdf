@@ -899,3 +899,9 @@ scale_variations_for:
 
   - theoryid: 40_007_012 # N3LO, alphas=0.125, ModEv=EXA
     variations: *n3lo
+
+  - theoryid: 41_005_000 # NNLO MW variation
+    variaitons:
+      (80.377): 41_005_000
+      (81.377): 41_005_002
+      (79.377): 41_005_001
