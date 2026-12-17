@@ -4,8 +4,7 @@ rawdata/HEPData-ins1810913-v1-Figure_A*.yaml
 with uncertainty breakdowns in:
 rawdata/HEPData-ins1810913-v1-Impacts_Figure_A14*.yaml
 
-This is for the "boson-rap" variant, which is a variant with respect
-to the rapidity of the W boson.
+This is for the observables that are with respect to the rapidity in the W bosons
 
 The HepData table for WP and WM only contains relative uncertainties (in %) as a function
 of |y_W|, so absolute uncertainties are computed as  (rel_unc / 100) * central_value.
