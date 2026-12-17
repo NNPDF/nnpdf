@@ -195,7 +195,7 @@ implemented_observables:
     FK_tables:
     - - CMS_WPWM_13TEV_ETA_WM-y
     operation: 'null'
-    conversion_factor: 0.002
+    conversion_factor: 0.002    # to take into account conversion from fb to pb and that the bins are for absolute rapidity, not just positive.
 
 - observable_name: "ASY-y"
   observable:
@@ -223,10 +223,3 @@ implemented_observables:
   data_central: data_ASY_y.yaml
   data_uncertainties:
   - uncertainties_ASY_y.yaml
-
-    # Theory
-  theory:
-    FK_tables:
-    - - CMS_WPWM_13TEV_ETA_WP-y
-    - - CMS_WPWM_13TEV_ETA_WM-y
-    operation: ASY
