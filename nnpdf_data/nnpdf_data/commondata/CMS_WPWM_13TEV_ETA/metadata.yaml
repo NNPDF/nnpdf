@@ -141,14 +141,13 @@ implemented_observables:
 
   plotting:
     dataset_label: 'CMS 13 TeV $W^+ \to l^+ \nu$, boson rapidity'
-    x_scale: log
-    plot_x: y
+    plot_x: abs_y
 
-  kinematic_coverage: [y, m_W2]
+  kinematic_coverage: [abs_y, m_W2]
 
   kinematics:
     variables:
-      y: {description: "W+ boson rapidity", label: '$y$', units: ""}
+      abs_y: {description: "W+ boson rapidity", label: '$y$', units: ""}
       m_W2: {description: "W+ boson mass squared", label: '$M_W^2$', units: "GeV"}
     file: kinematics_WP_y.yaml
 
@@ -166,7 +165,7 @@ implemented_observables:
 
 - observable_name: "WM-y"
   observable:
-    description: "CMS 13 TeV, differential cross section in W- boson rapidity"
+    description:  "CMS 13 TeV, differential cross section in W- boson rapidity"
     label: '$d\sigma/d|y|$'
     units: "[pb]"
 
@@ -175,17 +174,16 @@ implemented_observables:
   process_type: DY_W_ETA
 
   plotting:
-    dataset_label: 'CMS 13 TeV $W^- \to l^- \bar{\nu}$, boson rapidity'
-    x_scale: log
-    plot_x: y
+    dataset_label: 'CMS 13 TeV $W^-$ rapidity'
+    plot_x: abs_y
 
-  kinematic_coverage: [y, m_W2]
+  kinematic_coverage: [abs_y, m_W2]
 
   kinematics:
     variables:
-      y: {description: "W- boson rapidity", label: '$y$', units: ""}
+      abs_y: {description: "W- boson rapidity", label: '$y$', units: ""}
       m_W2: {description: "W- boson mass squared", label: '$M_W^2$', units: "GeV"}
-    file: kinematics_WP_y.yaml
+    file: kinematics_WM_y.yaml
 
     # Data
   data_central: data_WM_y.yaml
@@ -211,13 +209,13 @@ implemented_observables:
 
   plotting:
     dataset_label: 'CMS 13 TeV $W$ charge asymmetry, boson rapidity'
-    plot_x: y
+    plot_x: abs_y
 
-  kinematic_coverage: [y, m_W2]
+  kinematic_coverage: [abs_y, m_W2]
 
   kinematics:
     variables:
-      y: {description: "W boson rapidity", label: '$y$', units: ""}
+      abs_y: {description: "W boson rapidity", label: '$y$', units: ""}
       m_W2: {description: "W boson mass squared", label: '$M_W^2$', units: "GeV"}
     file: kinematics_ASY_y.yaml
 
