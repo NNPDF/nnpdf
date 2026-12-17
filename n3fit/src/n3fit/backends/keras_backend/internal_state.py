@@ -29,7 +29,6 @@ def _internal_backend_clear():
 
 # Prepare Keras-backend dependent functions
 if kback == "torch":
-
     import torch
 
     def set_eager(flag=True):

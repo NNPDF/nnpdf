@@ -1,14 +1,15 @@
 """
-    This module contains layers acting on the x-grid input of the NN
+This module contains layers acting on the x-grid input of the NN
 
-    The two operations included are:
-        - ``xDivide``
-        - ``xIntegrator``
+The two operations included are:
+    - ``xDivide``
+    - ``xIntegrator``
 
-    The names are self-describing. The only subtlety is that they do not act equally
-    for all flavours. The choice of flavours on which to act in a different way is given
-    as an input argument.
+The names are self-describing. The only subtlety is that they do not act equally
+for all flavours. The choice of flavours on which to act in a different way is given
+as an input argument.
 """
+
 from typing import List, Optional
 
 from n3fit.backends import MetaLayer
@@ -84,6 +85,10 @@ class xIntegrator(MetaLayer):
         self.x_axis = x_axis
         self.grid_weights = op.flatten(op.numpy_to_tensor(grid_weights))
         super().__init__(**kwargs)
+
+    def compute_output_shape(self, input_shape):
+        axis = self.x_axis % len(input_shape)
+        return (*input_shape[:axis], *input_shape[axis + 1 :], *self.grid_weights.shape[1:])
 
     def call(self, pdf):
         return op.tensor_product(pdf, self.grid_weights, axes=[self.x_axis, 0])

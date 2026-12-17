@@ -8,6 +8,7 @@ from n3fit.backends.keras_backend.MetaModel import (
 )
 from n3fit.backends.keras_backend.base_layers import (
     Concatenate,
+    Identity,
     Input,
     Lambda,
     base_layer_selector,

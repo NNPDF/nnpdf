@@ -26,8 +26,8 @@ from n3fit.backends import (
     NN_LAYER_ALL_REPLICAS,
     NN_PREFIX,
     PREPROCESSING_LAYER_ALL_REPLICAS,
+    Identity,
     Input,
-    Lambda,
     MetaLayer,
     MetaModel,
     base_layer_selector,
@@ -97,10 +97,7 @@ class ObservableWrapper:
         the input PDF is evaluated in all points that the experiment needs and needs to be split
         """
         if len(self.dataset_xsizes) > 1:
-            splitting_layer = op.tensor_splitter(
-                pdf.shape, self.dataset_xsizes, axis=2, name=f"{self.name}_split"
-            )
-            sp_pdf = splitting_layer(pdf)
+            sp_pdf = op.tensor_splitter(pdf, self.dataset_xsizes, axis=2)
             output_layers = [obs(p) for obs, p in zip(self.observables, sp_pdf)]
         else:
             output_layers = [obs(pdf) for obs in self.observables]
@@ -640,7 +637,7 @@ def _pdfNN_layer_generator(
         nn_input_dimensions = 2
 
         pdf_input = Input(shape=(None, pdf_input_dimensions), batch_size=1, name="pdf_input")
-        process_input = Lambda(lambda x: op.concatenate([x, op.op_log(x)], axis=-1), name="x_logx")
+        process_input = lambda x: op.concatenate([x, op.op_log(x)], axis=-1)
         extract_original = do_nothing
         extract_nn_input = do_nothing
     else:
@@ -652,16 +649,16 @@ def _pdfNN_layer_generator(
 
         pdf_input = Input(shape=(None, pdf_input_dimensions), batch_size=1, name="scaledx_x")
         process_input = do_nothing
-        extract_nn_input = Lambda(lambda x: op.op_gather_keep_dims(x, 0, axis=-1), name="x_scaled")
-        extract_original = Lambda(lambda x: op.op_gather_keep_dims(x, 1, axis=-1), name="pdf_input")
-
+        extract_nn_input = lambda x: op.op_gather_keep_dims(x, 0, axis=-1)
+        pdf_input_named_layer = Identity(name="pdf_input")
+        # The identity layer here allow us to ge the PDF model by name later
+        extract_original = lambda x: pdf_input_named_layer(op.op_gather_keep_dims(x, 1, axis=-1))
     if subtract_one:
         # TODO: make it its own option, even though now it only activates in the scaler if above
         input_x_eq_1 = [1.0]
         if use_feature_scaling:
             input_x_eq_1 = scaler(input_x_eq_1)[0]
         # the layer that subtracts 1 from the NN output
-        subtract_one_layer = Lambda(op.op_subtract, name="subtract_one")
         layer_x_eq_1 = op.numpy_to_input(np.array(input_x_eq_1).reshape(1, 1), name="x_eq_1")
         model_input["layer_x_eq_1"] = layer_x_eq_1
 
@@ -680,16 +677,12 @@ def _pdfNN_layer_generator(
         list_of_nn_pdfs.append(rep_pdf(x_input))
 
     # Stack all replicas together as one single object
-    nn_pdfs = Lambda(lambda nns: op.stack(nns, axis=1), name="stack_replicas")(list_of_nn_pdfs)
+    nn_pdfs = op.stack(list_of_nn_pdfs, axis=1)
     nn_replicas = MetaModel({'NN_input': x_input}, nn_pdfs, name=NN_LAYER_ALL_REPLICAS)
 
-    ## Preprocessing factors:
-    # the layer that multiplies the NN output by the preprocessing factor
-    # This includes
+    # Preprocessing factors:
+    # multiply the NN output by the preprocessing factor
     #       - x^{a}(1-x)^{b}
-    #       - NN(x) - N(1.0)
-    apply_preprocessing_factor = Lambda(op.op_multiply, name="prefactor_times_NN")
-
     compute_preprocessing_factor = Preprocessing(
         flav_info=flav_info,
         name=PREPROCESSING_LAYER_ALL_REPLICAS,
@@ -704,7 +697,7 @@ def _pdfNN_layer_generator(
         if subtract_one:
             x_eq_1_processed = process_input(layer_x_eq_1)
             NNs_x_1 = nn_replicas(x_eq_1_processed)
-            NNs_x = subtract_one_layer([NNs_x, NNs_x_1])
+            NNs_x = NNs_x - NNs_x_1
 
         return NNs_x
 
@@ -736,7 +729,7 @@ def _pdfNN_layer_generator(
         preprocessing_factors_x = compute_preprocessing_factor(x_original)
 
         # Apply the preprocessing factor
-        pref_NNs_x = apply_preprocessing_factor([preprocessing_factors_x, NNs_x])
+        pref_NNs_x = preprocessing_factors_x * NNs_x
 
         # Transform to FK basis, this is the full evolution basis
         # Rotate to the 9f evolution basis first before expanding up to 14f
@@ -791,7 +784,7 @@ def _pdfNN_layer_generator(
 
     # Return a PDF without a replica axis, to extract single replicas from an ensemble
     if not replica_axis:
-        PDFs = Lambda(lambda pdfs: pdfs[:, 0], name="remove_replica_axis")(PDFs)
+        PDFs = PDFs[:, 0]
 
     return MetaModel(model_input, PDFs, name="PDFs", scaler=scaler)
 

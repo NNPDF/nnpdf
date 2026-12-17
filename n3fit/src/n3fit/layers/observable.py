@@ -139,6 +139,7 @@ class Observable(MetaLayer, ABC):
 
             self.boundary_pdf.append(set_pdf_tmp)
         self.fktables = fktables
+        self._ndata = int(fktables[0].shape[0])
 
         # check how many xgrids this dataset needs
         if is_unique(xgrids):
@@ -164,6 +165,10 @@ class Observable(MetaLayer, ABC):
 
         super().build(input_shape)
 
+    def compute_output_shape(self, input_shape):
+        # Output shape for the observable layer (DY or DIS) should be (batch_size, replicas, ndata)
+        return (*input_shape[:2], self._ndata)
+
     def call(self, pdf):
         """
         This function perform the convolution with the fktable and one (DIS) or two (DY-like) pdfs.
@@ -179,10 +184,7 @@ class Observable(MetaLayer, ABC):
                 rank 3 tensor (batchsize, replicas, ndata)
         """
         if self.splitting:
-            splitter = op.tensor_splitter(
-                pdf.shape, self.splitting, axis=2, name=f"pdf_splitter_{self.name}"
-            )
-            pdfs = splitter(pdf)
+            pdfs = op.tensor_splitter(pdf, self.splitting, axis=2)
         else:
             pdfs = [pdf] * len(self.padded_fk_tables)
 

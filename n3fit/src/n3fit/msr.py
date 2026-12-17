@@ -1,5 +1,5 @@
 """
-    The constraint module include functions to impose the momentum sum rules on the PDFs
+The constraint module include functions to impose the momentum sum rules on the PDFs
 """
 
 import logging
@@ -7,7 +7,7 @@ from typing import Callable, Optional
 
 import numpy as np
 
-from n3fit.backends import Input, Lambda, MetaModel
+from n3fit.backends import Input, MetaModel
 from n3fit.backends import operations as op
 from n3fit.layers import MSR_Normalization, xDivide, xIntegrator
 
@@ -56,7 +56,7 @@ def generate_msr_model_and_grid(
 
     xgrid_integration: dict
         Dictionary with the integration grid, with:
-        
+
             - values: the integration grid
             - input: the input layer of the integration grid
     """
@@ -78,9 +78,7 @@ def generate_msr_model_and_grid(
 
     # 1c Get the original grid
     if scaler:
-        get_original = Lambda(
-            lambda x: op.op_gather_keep_dims(x, -1, axis=-1), name="x_original_integ"
-        )
+        get_original = lambda x: op.op_gather_keep_dims(x, -1, axis=-1)
     else:
         get_original = lambda x: x
     x_original = get_original(xgrid_integration)
@@ -89,11 +87,7 @@ def generate_msr_model_and_grid(
     x_divided = xDivide(fitbasis=fitbasis)(x_original)
 
     # 3. Prepare the pdf for integration by dividing by x
-    pdf_integrand = Lambda(
-        lambda x_pdf: op.batchit(x_pdf[0], batch_dimension=1) * x_pdf[1],
-        name="pdf_integrand",
-        output_shape=pdf_xgrid_integration.shape[1:],
-    )([x_divided, pdf_xgrid_integration])
+    pdf_integrand = op.batchit(x_divided, batch_dimension=1) * pdf_xgrid_integration
 
     # 4. Integrate the pdf
     pdf_integrated = xIntegrator(weights_array)(pdf_integrand)
@@ -107,9 +101,7 @@ def generate_msr_model_and_grid(
     )
 
     # 7. Apply the normalization factor to the pdf
-    pdf_normalized = Lambda(lambda pdf_norm: pdf_norm[0] * pdf_norm[1], name="pdf_normalized")(
-        [pdf_x, normalization_factor]
-    )
+    pdf_normalized = pdf_x * normalization_factor
 
     inputs = {
         "pdf_x": pdf_x,
