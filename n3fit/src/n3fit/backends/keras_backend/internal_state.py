@@ -36,7 +36,6 @@ if kback == "torch":
         pass
 
     def set_threading(threads, core, double_precision=False):
-        """Not implemented"""
         log.info("Setting max number of threads to: %d", threads)
         torch.set_num_threads(threads)
 

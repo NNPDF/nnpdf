@@ -70,25 +70,24 @@ class xIntegrator(MetaLayer):
     """
     This layer performs a sum of the input layer/tensor on the axis corresponding to the x-grid
     weighted by the weights of the grid.
-
-    The output shape is the input shape with the x-axis removed.
+    The layer defines the axis for the xgrid in the PDF as axis=2 with an internal variable x_axis
 
     Parameters
     ----------
         grid_weights: np.array
             weights of the grid
-        x_axis: int (default=2)
-            axis of the input tensor that corresponds to the x-grid
     """
 
-    def __init__(self, grid_weights, x_axis=2, **kwargs):
-        self.x_axis = x_axis
-        self.grid_weights = op.flatten(op.numpy_to_tensor(grid_weights))
+    x_axis = 2
+
+    def __init__(self, grid_weights, **kwargs):
+        # The PDF will be shaped (batch, replica, x, flavour)
+        self._grid_weights = op.reshape(op.numpy_to_tensor(grid_weights), (1, 1, -1, 1))
         super().__init__(**kwargs)
 
     def compute_output_shape(self, input_shape):
-        axis = self.x_axis % len(input_shape)
-        return (*input_shape[:axis], *input_shape[axis + 1 :], *self.grid_weights.shape[1:])
+        xax = self.x_axis
+        return (*input_shape[:xax], *input_shape[xax + 1 :])
 
     def call(self, pdf):
-        return op.tensor_product(pdf, self.grid_weights, axes=[self.x_axis, 0])
+        return op.sum(pdf * self._grid_weights, axis=self.x_axis)

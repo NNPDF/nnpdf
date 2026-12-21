@@ -1,6 +1,7 @@
 """
-    This module includes rotation layers
+This module includes rotation layers
 """
+
 import numpy as np
 
 from n3fit.backends import MetaLayer
@@ -33,7 +34,7 @@ class Rotation(MetaLayer):
         if self.rotation_matrix.shape[0] == self.rotation_matrix.shape[1]:
             # check whether it is the identity
             iden = np.identity(self.rotation_matrix.shape[0])
-            return np.allclose(self.rotation_matrix, iden)
+            return np.allclose(op.tensor_to_numpy_or_python(self.rotation_matrix), iden)
 
     def call(self, x_raw):
         rotated = op.tensor_product(x_raw, self.rotation_matrix, [self.rotation_axis, 0])

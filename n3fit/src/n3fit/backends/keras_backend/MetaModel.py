@@ -3,17 +3,35 @@ MetaModel class
 
 Extension of the backend Model class containing some wrappers in order to absorb other
 backend-dependent calls.
+
+While the MetaModel class aims to be as general as possible (and for that, use as little
+backend-dependent code as possible) there are a few things that need to be specialized for
+performance reasons.
+
+tensorflow:
+    It was written with TF in mind and thus the "default" is optimized for tensorflow.
+
+pytorch:
+    In keras torch uses eager mode by default. And the keras' compile=true is not very effective.
+    A manual compilation step (saved as the self._fit_forward function) is added for torch to
+    compile the forward pass using the experimental make_fx function (similar to tf.function).
+    The compilation happens at `perform_fit` time.
+
+jax:
+    when jax was tested and benchmarked it only accepted one step per epoch
 """
 
+from functools import partial
 from pathlib import Path
 import re
 
-from keras import backend as K
+from keras import StatelessScope
 from keras import optimizers as Kopt
 from keras.models import Model
 import numpy as np
 
 from . import operations as ops
+from .internal_state import kback
 
 # Define in this dictionary new optimizers as well as the arguments they accept
 # (with default values if needed be)
@@ -39,8 +57,12 @@ PREPROCESSING_LAYER_ALL_REPLICAS = "preprocessing_factor"
 #  For reasons that are not clear at the time of writing (13/08/2025) jax only accepts
 #  one step per epoch, showing the same penalty of other libraries.
 STEPS_PER_EPOCH = 100
-if K.backend() == "jax":
+if kback == "jax":
     STEPS_PER_EPOCH = 1
+elif kback == "torch":
+    import torch
+    from torch.fx.experimental.proxy_tensor import make_fx
+
 
 # Some keys need to work for everyone
 for k, v in optimizers.items():
@@ -113,6 +135,7 @@ class MetaModel(Model):
 
         self.target_tensors = None
         self.compute_losses_function = None
+        self._fit_forward = None
         self._scaler = scaler
 
         # Keras' __setattr__ would try to track the input dictionary as a TrackedDict
@@ -143,6 +166,47 @@ class MetaModel(Model):
             extra_input = {k: self._scaler(i) for k, i in extra_input.items()}
 
         return {**self.x_in, **extra_input}
+
+    def _compile_forward(self, training):
+        """When using torch, compile the forward pass (which will compile also the backward')
+        using the experimental make_fx function.
+        This is a huge performance boost when training with torch
+        """
+        if kback != "torch":
+            return None
+
+        # Our goal here is to compile the model call method, i.e.,
+        #   output = call(input)
+        # for the purposes of n3fit, this means calling call with either training mode
+        # we use partial here to avoid having to go around passing training below
+        eager = partial(super().call, training=training)
+
+        # We cannot compile until Keras gives us our first set of inputs
+        # so this variable will store the compiled function so that 'forward' uses
+        # always the same function
+        compiled = None
+
+        def forward(inputs):
+            nonlocal compiled
+            if compiled is not None:
+                return compiled(inputs)
+
+            with StatelessScope():
+                # To compile the forward graph we need at least one run, tell keras it doesn't count
+                graph = make_fx(eager)(inputs)
+            compiled = torch.compile(graph.forward, fullgraph=True, dynamic=False)
+            return compiled(inputs)
+
+        return forward
+
+    def call(self, inputs, training=None, mask=None, **kwargs):
+        """When using torch, routes the call through the _fit_forward manually compiled funtion.
+        Otherwise, just passes the call to super().call with the same inputs.
+        Note that
+        """
+        if training and self._fit_forward is not None:
+            return self._fit_forward(inputs)
+        return super().call(inputs, training=training, mask=mask, **kwargs)
 
     def perform_fit(self, x=None, y=None, epochs=1, **kwargs):
         """
@@ -176,9 +240,17 @@ class MetaModel(Model):
         for k, v in x_params.items():
             x_params[k] = ops.repeat(v, steps_per_epoch, axis=0)
         y = [ops.repeat(yi, steps_per_epoch, axis=0) for yi in y]
-        history = super().fit(
-            x=x_params, y=y, epochs=epochs // steps_per_epoch, batch_size=1, **kwargs
-        )
+
+        if x is None:
+            # For n3fit x is always None, but it is not a given and checking is free
+            self._fit_forward = self._compile_forward(training=True)
+
+        try:
+            history = super().fit(
+                x=x_params, y=y, epochs=epochs // steps_per_epoch, batch_size=1, **kwargs
+            )
+        finally:
+            self._fit_forward = None
         loss_dict = history.history
         return loss_dict
 
@@ -214,10 +286,15 @@ class MetaModel(Model):
             for k, v in inputs.items():
                 inputs[k] = v[:1]
 
+            # NB: for torch we want to compile the forward pass and then tell it
+            # (below) to not to compute the gradient (ops.inference)
+            # For tensorflow this is just a normal call with a tf.function
+            evaluate = self._compile_forward(training=False) or self
+
             # Compile a evaluation function
-            @ops.decorator_compiler
+            @ops.inference
             def losses_fun():
-                predictions = self(inputs)
+                predictions = evaluate(inputs)
                 # If we only have one dataset the output changes
                 if len(out_names) == 2:
                     predictions = [predictions]
@@ -453,7 +530,7 @@ class MetaModel(Model):
 
         - tf < 2.16, keras < 3: argument save format needed for h5
         - tf >= 2.16, keras >= 3: save format is deduced from the file extension
-        
+
         In both cases, the final weights are finally copied to the ``file`` path.
         """
         try:

@@ -101,7 +101,7 @@ lhapdf-management = {version = "^0.6", optional = true}
 # tensorflow
 tensorflow = { version = "*", optional = false}
 # torch
-torch = {version = "*", optional = true}
+torch = {version = "^2.14", optional = true}
 # jax
 jax = {version = "*", optional = true}
 # parallel hyperopt
