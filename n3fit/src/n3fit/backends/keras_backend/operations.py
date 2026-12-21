@@ -49,10 +49,8 @@ from keras.ops import (
     expand_dims,
     leaky_relu,
     elu,
-    shape,
     reshape,
     nan_to_num,
-    matmul,
     repeat,
     split,
     sum,
@@ -74,15 +72,20 @@ if kback == "torch":
 
     tensor_to_numpy_or_python = lambda x: x.detach().cpu().numpy()
     decorator_compiler = lambda f: f
-
+    contiguous = lambda x: x.contiguous()
+    inference = torch.no_grad
 elif kback == "jax":
     tensor_to_numpy_or_python = lambda x: np.array(x.block_until_ready())
     decorator_compiler = lambda f: f
+    contiguous = lambda x: x
+    inference = decorator_compiler
 elif kback == "tensorflow":
     tensor_to_numpy_or_python = lambda x: x.numpy()
     import tensorflow as tf
 
     decorator_compiler = tf.function
+    contiguous = lambda x: x
+    inference = decorator_compiler
 
 dict_to_numpy_or_python = lambda ret: {k: tensor_to_numpy_or_python(i) for k, i in ret.items()}
 variable_to_numpy = lambda x: tensor_to_numpy_or_python(x.value)
@@ -242,22 +245,3 @@ def tensor_splitter(itensor, split_sizes, axis=2):
 def nansum(x, *args, **kwargs):
     """Like np.nansum, returns the sum treating NaN as 0.0 (and inf as a very large number)."""
     return sum(nan_to_num(x), *args, **kwargs)
-
-
-###############################
-# Backend specialized functions
-###############################
-# Certain functions' performance can vary wildly between
-# the different backends. Those are defined here.
-
-if kback == "torch":
-
-    def contiguous(x):
-        return x.contiguous()
-
-    inference = torch.no_grad()
-
-else:
-
-    contiguous = lambda x: x
-    inference = decorator_compiler
