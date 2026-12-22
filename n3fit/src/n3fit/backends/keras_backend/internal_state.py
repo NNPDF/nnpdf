@@ -19,6 +19,7 @@ from keras import backend as K
 import numpy as np
 
 log = logging.getLogger(__name__)
+kback = K.backend()
 
 
 def _internal_backend_clear():
@@ -27,8 +28,7 @@ def _internal_backend_clear():
 
 
 # Prepare Keras-backend dependent functions
-if (kback := K.backend()) == "torch":
-
+if kback == "torch":
     import torch
 
     def set_eager(flag=True):
@@ -36,7 +36,6 @@ if (kback := K.backend()) == "torch":
         pass
 
     def set_threading(threads, core, double_precision=False):
-        """Not implemented"""
         log.info("Setting max number of threads to: %d", threads)
         torch.set_num_threads(threads)
 
@@ -47,7 +46,7 @@ if (kback := K.backend()) == "torch":
         """Return one entry per CUDA device visible to PyTorch."""
         return list(range(torch.cuda.device_count()))
 
-elif K.backend() == "tensorflow":
+elif kback == "tensorflow":
     import tensorflow as tf
     from tensorflow.python.framework import ops
 
@@ -97,7 +96,7 @@ elif K.backend() == "tensorflow":
         """Retrieve a list of all physical GPU devices available in the system."""
         return tf.config.list_physical_devices('GPU')
 
-elif K.backend() == "jax":
+elif kback == "jax":
 
     import jax
 

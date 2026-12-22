@@ -1,3 +1,17 @@
+"""
+Layer for double hadronic convolution (pdf_1 x pdf_2 x fktable -> n)
+
+The naming, `DY` is kept for historical reasons (as they were DY-like processes,
+in the past dominating by far the hadron collider contributions to PDFs).
+
+For the developers:
+part of the complexity of this layer is that it needs to consider the case in which
+both PDFs are different (e.g., different nuclear pdfs), and keep the FK table size
+under control (since there will be many in a global PDF).
+So while simplifications are possible in toy scenarios, any modification needs to be
+tested in a full global PDF, possibly with asymmetric input.
+"""
+
 import numpy as np
 
 from n3fit.backends import operations as op
@@ -32,81 +46,56 @@ class DY(Observable):
                 basis_mask[i, j] = True
         return op.numpy_to_tensor(basis_mask, dtype=bool)
 
+    def build(self, input_shape):
+        super().build(input_shape)
+        self.compute_observable = compute_dy_observable
+
     def pad_fk(self, fk, mask):
         """
-        Combine an fk table and a mask into an fk table padded with zeroes for the inactive
-        flavours, to be contracted with the full PDF.
+        Rotate and transpose the luminosity mask and the fktable
+        to align their indices such that all operations later are either A@B or A@B^t.
 
-        In the case of 1 replica, this is less efficient than masking the PDF directly, so we
-        leave them separate.
+        A call to ``op.contiguous`` is realized, this is an identity in TF, but ensures
+        the indices are contiguous in torch.
+
+        Note: the name "pad" is kept for the time being to avoid changing codes elsewhere
 
         Parameters
         ----------
             fk: tensor
-                FK table of shape (ndata, active_flavours, x, y)
+                FK table of shape (ndata, channels, x, y)
             mask: tensor
-                mask of shape (flavours, flavours, active_flavours)
+                luminosity mask (flavours_a, flavours_b, channels)
 
         Returns
         -------
-            padded_fk: tensor of shape ndata, x, flavours, y, flavours) (>1 replicas case)
-            (mask, fk): tuple of inputs (1 replica case)
+            mask: tensor
+                rotated luminosity (flavours_b, channels, flavours_a)
+            fk: tensor
+                rotated fktable (y, channels, x, ndata)
         """
-        if self.num_replicas > 1:
-            return op.einsum('fgF, nFxy -> nxfyg', mask, fk)
-        else:
-            mask = op.einsum('fgF -> Ffg', mask)
-            fk = op.einsum('nFxy -> nFyx', fk)
-            mask_and_fk = (mask, fk)
-            return mask_and_fk
-
-    def build(self, input_shape):
-        super().build(input_shape)
-        if self.num_replicas > 1:
-            self.compute_observable = compute_dy_observable_many_replica
-        else:
-            self.compute_observable = compute_dy_observable_one_replica
+        mask = op.contiguous(op.einsum("ijC->jCi", mask))
+        fk = op.transpose(op.contiguous(op.einsum("nCxy->nyCx", fk)), (1, 2, 3, 0))
+        return mask, fk
 
 
-def compute_dy_observable_many_replica(pdf, padded_fk):
+def compute_dy_observable(pdf, packed_fk):
     """
-    Contract masked fk table with two PDFs.
+    Computes the convolution of the PDFs with the hadronic FK table:
 
-    Parameters
-    ----------
-        pdf: list[tensor]
-            list of pdf of shape (batch=1, replicas, xgrid, flavours)
-        padded_fk: tensor
-            masked fk table of shape (ndata, xgrid, flavours, xgrid, flavours)
+        P = (pdf_b @ luminosity_mask @ pdf_a) @ fktable
+
+    where pdf_a = pdf[0] and pdf_b = pdf[1]
+    the PDF contain two extra dimensions (batch=1, replicas) which are not summed over
+    and must survive all the way to the output.
 
     Returns
     -------
-        tensor
-            observable of shape (batch=1, replicas, ndata)
+        predictions: tensor of shape (batches=1, replicas, data)
     """
-    pdfa = pdf[1]
-    pdfb = pdf[0]
+    mask, fk = packed_fk
+    pdfa, pdfb = pdf
 
-    temp = op.einsum('nxfyg, bryg -> brnxf', padded_fk, pdfa)
-    return op.einsum('brnxf, brxf -> brn', temp, pdfb)
-
-
-def compute_dy_observable_one_replica(pdf, mask_and_fk):
-    """
-    Same operations as above but a specialized implementation that is more efficient for 1 replica,
-    masking the PDF rather than the fk table.
-    """
-    # mask: (channels, flavs_b, flavs_a) Ffg
-    # fk: (npoints, channels, x_a, x_b) nFyx
-    mask, fk = mask_and_fk
-    # Retrieve the two PDFs (which may potentially be coming from different initial states)
-    # Since this is the one-replica function, remove the batch and replica dimension
-    pdfb = pdf[0][0][0]  # (x_b, flavs_b) xf
-    pdfa = pdf[1][0][0]  # (x_a, flavs_a) yg
-
-    # TODO: check which PDF must go first in case of different initial states!!!
-    mask_x_pdf = op.tensor_product(mask, pdfa, axes=[(2,), (1,)])  # Ffg, yg -> Ffy
-    pdf_x_pdf = op.tensor_product(mask_x_pdf, pdfb, axes=[(1,), (1,)])  # Ffy, xf -> Fyx
-    observable = op.tensor_product(fk, pdf_x_pdf, axes=[(1, 2, 3), (0, 1, 2)])  # nFyx, Fyx -> n
-
-    return op.batchit(op.batchit(observable))  # brn
+    m_pb = op.tensor_product(pdfb, mask, axes=([-1], [0]))
+    pp = op.einsum("bryCi,brxi->bryCx", m_pb, pdfa)
+    return op.tensor_product(pp, fk, axes=([-3, -2, -1], [0, 1, 2]))

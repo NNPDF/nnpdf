@@ -8,6 +8,7 @@ from n3fit.backends.keras_backend.MetaModel import (
 )
 from n3fit.backends.keras_backend.base_layers import (
     Concatenate,
+    Identity,
     Input,
     Lambda,
     base_layer_selector,
@@ -16,9 +17,10 @@ from n3fit.backends.keras_backend.base_layers import (
 from n3fit.backends.keras_backend.internal_state import (
     clear_backend_state,
     get_physical_gpus,
+    kback,
     set_eager,
     set_initial_state,
 )
 from n3fit.backends.keras_backend.multi_initializer import MultiInitializer
 
-print("Using Keras backend")
+print(f"Using Keras backend ({kback})")

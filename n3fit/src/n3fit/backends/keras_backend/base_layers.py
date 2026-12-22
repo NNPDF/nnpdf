@@ -18,9 +18,8 @@ The names of the layer and the activation function are the ones to be used in th
 """
 
 from keras.layers import Dense as KerasDense
-from keras.layers import Dropout, Lambda
-from keras.layers import Input  # pylint: disable=unused-import
-from keras.layers import LSTM, Concatenate
+from keras.layers import Dropout, Identity, Input, Lambda  # pylint: disable=unused-import
+from keras.layers import LSTM, Concatenate  # pylint: disable=unused-import
 from keras.regularizers import l1_l2
 
 from . import operations as ops
