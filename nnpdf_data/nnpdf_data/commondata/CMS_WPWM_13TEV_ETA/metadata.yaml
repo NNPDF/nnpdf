@@ -56,6 +56,7 @@ implemented_observables:
     FK_tables:
     - - CMS_WPWM_13TEV_ETA_WP
     operation: 'null'
+    conversion_factor: 0.001
 
 - observable_name: "WM"
   observable:
@@ -92,6 +93,7 @@ implemented_observables:
     FK_tables:
     - - CMS_WPWM_13TEV_ETA_WM
     operation: 'null'
+    conversion_factor: 0.001
 
 - observable_name: "ASY"
   observable:
@@ -128,3 +130,98 @@ implemented_observables:
     - - CMS_WPWM_13TEV_ETA_WP
     - - CMS_WPWM_13TEV_ETA_WM
     operation: ASY
+
+- observable_name: "WP-y"
+  observable:
+    description: "CMS 13 TeV, differential cross section in W+ boson rapidity"
+    label: '$d\sigma/d|y|$'
+    units: "[pb]"
+
+  ndata: 10
+
+  process_type: DY_W_ETA
+
+  plotting:
+    dataset_label: 'CMS 13 TeV $W^+ \to l^+ \nu$, boson rapidity'
+    plot_x: abs_y
+
+  kinematic_coverage: [abs_y, m_W2]
+
+  kinematics:
+    variables:
+      abs_y: {description: "W+ boson rapidity", label: '$y$', units: ""}
+      m_W2: {description: "W+ boson mass squared", label: '$M_W^2$', units: "GeV"}
+    file: kinematics_WP_y.yaml
+
+    # Data
+  data_central: data_WP_y.yaml
+  data_uncertainties:
+  - uncertainties_WP_y.yaml
+
+    # Theory
+  theory:
+    FK_tables:
+    - - CMS_WPWM_13TEV_ETA_WP-y
+    operation: 'null'
+    conversion_factor: 0.002
+
+- observable_name: "WM-y"
+  observable:
+    description:  "CMS 13 TeV, differential cross section in W- boson rapidity"
+    label: '$d\sigma/d|y|$'
+    units: "[pb]"
+
+  ndata: 10
+
+  process_type: DY_W_ETA
+
+  plotting:
+    dataset_label: 'CMS 13 TeV $W^-$ rapidity'
+    plot_x: abs_y
+
+  kinematic_coverage: [abs_y, m_W2]
+
+  kinematics:
+    variables:
+      abs_y: {description: "W- boson rapidity", label: '$y$', units: ""}
+      m_W2: {description: "W- boson mass squared", label: '$M_W^2$', units: "GeV"}
+    file: kinematics_WM_y.yaml
+
+    # Data
+  data_central: data_WM_y.yaml
+  data_uncertainties:
+  - uncertainties_WM_y.yaml
+
+    # Theory
+  theory:
+    FK_tables:
+    - - CMS_WPWM_13TEV_ETA_WM-y
+    operation: 'null'
+    conversion_factor: 0.002    # to take into account conversion from fb to pb and that the bins are for absolute rapidity, not just positive.
+
+- observable_name: "ASY-y"
+  observable:
+    description: "CMS 13 TeV, W boson rapidity charge asymmetry"
+    label: r"A"
+    units: " "
+
+  ndata: 10
+
+  process_type: DY_W_ETA
+
+  plotting:
+    dataset_label: 'CMS 13 TeV $W$ charge asymmetry, boson rapidity'
+    plot_x: abs_y
+
+  kinematic_coverage: [abs_y, m_W2]
+
+  kinematics:
+    variables:
+      abs_y: {description: "W boson rapidity", label: '$y$', units: ""}
+      m_W2: {description: "W boson mass squared", label: '$M_W^2$', units: "GeV"}
+    file: kinematics_ASY_y.yaml
+
+    # Data
+  data_central: data_ASY_y.yaml
+  data_uncertainties:
+  - uncertainties_ASY_y.yaml
