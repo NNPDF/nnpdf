@@ -902,6 +902,7 @@ scale_variations_for:
 
   - theoryid: 41_005_000 # NNLO MW variation
     variations:
+      <<: *nnlo_41
       (80.377): 41_005_000
       (81.377): 41_005_002
       (79.377): 41_005_001
