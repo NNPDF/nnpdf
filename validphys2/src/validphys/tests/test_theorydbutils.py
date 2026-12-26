@@ -33,13 +33,36 @@ def test_vp_theoryinfo_tables():
     assert tb40.loc['Comments'].iloc[0] == TEST_COMMENT
 
 
-def _dump_and_check_error(tdict, tmp, bad_number=999):
-    """Dump theory dict to a file and load expecting an error"""
-    tdict["ID"] = bad_number
-    ofile = tmp / f"{bad_number}.yaml"
-    yaml_safe.dump(tdict, ofile.open("w"))
-    with pytest.raises(ValidationError):
-        fetch_theory(tmp, bad_number)
+def _dump_and_fetch(tdict, tmp, new_id=999):
+    """Dump theory dict to a file and load it again"""
+    with (tmp / f"{new_id}.yaml").open("w") as ofile:
+        yaml_safe.dump({**tdict, "ID": new_id}, ofile)
+    return fetch_theory(tmp, new_id)
+
+
+def test_smallx(tmp):
+    """The settings of the small-x resummation are optional and not lost"""
+    th_good = fetch_theory(DBPATH, THEORYID)
+    assert th_good["smallx_res"] == 0
+    assert th_good["smallx_fixed_order_below"] is None
+    _dump_and_check_error({**th_good, "smallx_res": 2}, tmp, "smallx_res")
+    points = [[1.65, 4], [4.92, 5]]
+    new = _dump_and_fetch({**th_good, "smallx_res": 1, "smallx_fixed_order_below": points}, tmp)
+    assert new["smallx_res"] == 1
+    assert new["smallx_fixed_order_below"] == points
+
+
+def test_deprecated_keys(tmp):
+    """Deprecated keys are accepted, but dropped"""
+    old = {"MaxNfAs": 5, "SxRes": 0, "SxOrd": "LL", "EScaleVar": 1, "Qedref": 1.777, "global_nx": 0}
+    new = _dump_and_fetch({**fetch_theory(DBPATH, THEORYID), **old}, tmp)
+    assert all(new[key] is None for key in old)
+
+
+def _dump_and_check_error(tdict, tmp, key):
+    """Dump theory dict to a file and load expecting an error in the given key"""
+    with pytest.raises(ValidationError, match=key):
+        _dump_and_fetch(tdict, tmp)
 
 
 def test_fetch_with_errors(tmp):
@@ -49,8 +72,8 @@ def test_fetch_with_errors(tmp):
     # Wrong PTO
     bad_pto = dict(th_good)
     bad_pto["PTO"] = 7
-    _dump_and_check_error(bad_pto, tmp)
+    _dump_and_check_error(bad_pto, tmp, "PTO")
     # Wrong ModEv
     bad_ev = dict(th_good)
     bad_ev["ModEv"] = "WRONG"
-    _dump_and_check_error(bad_ev, tmp)
+    _dump_and_check_error(bad_ev, tmp, "ModEv")
