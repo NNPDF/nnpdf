@@ -8,7 +8,7 @@ import logging
 import math
 from typing import Literal, Optional
 
-DEPRECATED_KEYS = ["MaxNfAs", "SxRes", "SxOrd" "EScaleVar", "Qedref", "global_nx"]
+DEPRECATED_KEYS = ["MaxNfAs", "SxRes", "SxOrd", "EScaleVar", "Qedref", "global_nx"]
 # Theories with QED > 0 whose alphaqed is the G_mu-scheme coupling instead of the running one.
 # They are exempt from the check on alphaqed, so that results obtained with them can still be loaded.
 THEORIES_SKIP_QED_CHECK = []
@@ -85,6 +85,11 @@ class TheoryCard:
     n3lo_cf_variation: Optional[list] = dataclasses.field(default_factory=lambda: 4 * [0])
     # N3LO splitting functions approximation: if True use the FHMRUVV parametrization, otherwise use EKO parametrization.
     use_fhmruvv: Optional[bool] = True
+    ## Small-x resummation, used by EKO and yadism
+    smallx_res: Optional[Literal[0, 1]] = 0  # 0 = off, 1 = NLL (with HELL)
+    # List of [mu in GeV, nf]: with nf flavors and below mu EKO is allowed to use fixed order
+    # if alpha_s is above the HELL tables, instead of raising an error
+    smallx_fixed_order_below: Optional[list] = None
     ###### Keys for compatibility with old NNPDF theories, their values will be dropped immediately after reading to avoid problems
     ###### they will be set to ``None`` immediately after loading the theory
     MaxNfAs: Optional[int] = None

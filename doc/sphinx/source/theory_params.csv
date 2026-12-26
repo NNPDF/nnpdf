@@ -43,6 +43,8 @@ n3lo_ad_variation, List, IHOU variation of the N3LO anomalous dimensions, Order 
  with values 0 or 1 for FHMRUVV
 n3lo_cf_variation, List, IHOU variations of the N3LO massive DIS coefficient functions, Values are -1, 0, 1
 use_fhmruvv, Integer, use N3LO anomalous dimensions by FHMRUVV group, Boolean
+smallx_res, Integer, small-:math:`x` resummation with HELL (EKO and yadism), 0 = off and 1 = NLL
+smallx_fixed_order_below, List, "[:math:`\mu` (GeV), nf] points below which the resummed evolution can use fixed order if :math:`\alpha_s` is above the HELL tables", "At most one point for each nf, an error is raised by default"
 MaxNfAs, Integer, :math:`n^{(\alpha_s)}_{f \textrm{max}}`, Max active flavours in :math:`\alpha_s`
 SxRes, Integer, small-:math:`x` resummation switch, Boolean
 SxOrd, Text, small-:math:`x` pt switch, "('LL', 'NLL', 'NLL')"
