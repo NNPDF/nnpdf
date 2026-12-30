@@ -12,7 +12,7 @@ GF = 1.16638e-5
 
 @dataclass
 class hera_commondata(commondata):
-    def __init__(self, filename: str | PathLike, dataset_name: str, process: str, MW_dep: bool = False):
+    def __init__(self, filename: str | PathLike, dataset_name: str, process: str):
         # Read the data.
         file = Path(filename)
         df = pd.read_table(file, sep=r"\s+")
@@ -21,11 +21,11 @@ class hera_commondata(commondata):
         self.central_values = df["Sigma"].to_numpy()
         self.kinematics = df[["x", "Q2", "y"]].to_numpy()
         self.kinematic_quantities = ["x", "Q2", "y"]
-        if MW_dep:
-            rescaled_central_values = deepcopy(self.central_values)
-            for i, k in enumerate(self.kinematics):
-                rescaled_central_values[i] *= (GF / (1.0 + k[1]/M2W))**2
-            self.central_values = rescaled_central_values
+
+        rescaled_central_values = deepcopy(self.central_values)
+        for i, k in enumerate(self.kinematics):
+            rescaled_central_values[i] *= (GF / (1.0 + k[1]/M2W))**2
+        self.central_values = rescaled_central_values
 
         # Statistical uncertainties.
         statistical_uncertainties = df["stat"].to_numpy(copy=True)
@@ -59,7 +59,6 @@ class hera_commondata(commondata):
 
 
 def main():
-    # Reduced cross section
     hera_em = hera_commondata("./rawdata/HERA1+2_CCem.dat", "HERACOMBCCEM", "DIS_CC")
     hera_em.write_new_commondata(
         Path("data_EM-SIGMARED.yaml"),
@@ -71,19 +70,6 @@ def main():
         Path("data_EP-SIGMARED.yaml"),
         Path("kinematics_EP-SIGMARED.yaml"),
         Path("uncertainties_EP-SIGMARED.yaml"),
-    )
-    # Cross section with MW dependence
-    hera_em = hera_commondata("./rawdata/HERA1+2_CCem.dat", "HERACOMBCCEM", "DIS_CC", MW_dep=True)
-    hera_em.write_new_commondata(
-        Path("data_EM-SIGMA.yaml"),
-        Path("kinematics_EM-SIGMARED.yaml"),
-        Path("uncertainties_EM-SIGMA.yaml"),
-    )
-    hera_ep = hera_commondata("./rawdata/HERA1+2_CCep.dat", "HERACOMBCCEP", "DIS_CC", MW_dep=True)
-    hera_ep.write_new_commondata(
-        Path("data_EP-SIGMA.yaml"),
-        Path("kinematics_EP-SIGMARED.yaml"),
-        Path("uncertainties_EP-SIGMA.yaml"),
     )
 
 
