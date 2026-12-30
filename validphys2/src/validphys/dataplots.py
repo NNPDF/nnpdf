@@ -722,13 +722,13 @@ plot_experiments_chi2 = collect("plot_groups_data_chi2", ("group_dataset_inputs_
 
 
 @figure
-def plot_datasets_chi2(groups_data, groups_chi2):
+def plot_datasets_chi2(groups_data, groups_each_dataset_chi2):
     """Plot the chi² of all datasets with bars."""
     dschi2 = []
     xticks = []
-    for group, group_res in zip(groups_data, groups_chi2):
-        xticks = [dataset.name for dataset in group]
-        dschi2 = [dsres.central_result / dsres.ndata for dsres in group_res]
+    for group, group_res in zip(groups_data, groups_each_dataset_chi2):
+        xticks.extend(dataset.name for dataset in group)
+        dschi2.extend(dsres.central_result / dsres.ndata for dsres in group_res)
     fig, ax = plotutils.barplot(dschi2, collabels=xticks, datalabels=[r'$\chi^2$'])
 
     ax.set_title(r"$\chi^2$ distribution for datasets")
@@ -779,13 +779,13 @@ def plot_datasets_pdfs_chi2_sv(data, each_dataset_chi2_pdfs_sv, pdfs):
 
 
 @figure
-def plot_datasets_chi2_spider(groups_data, groups_chi2):
+def plot_datasets_chi2_spider(groups_data, groups_each_dataset_chi2):
     """Plot the chi² of all datasets with bars."""
     dschi2 = []
     xticks = []
-    for group, group_res in zip(groups_data, groups_chi2):
-        xticks = [dataset.name for dataset in group]
-        dschi2 = [dsres.central_result / dsres.ndata for dsres in group_res]
+    for group, group_res in zip(groups_data, groups_each_dataset_chi2):
+        xticks.extend(dataset.name for dataset in group)
+        dschi2.extend(dsres.central_result / dsres.ndata for dsres in group_res)
 
     fig, ax = plotutils.add_subplot(figsize=(4, 4), projection='polar')
     ax = plotutils.spiderplot(xticks, dschi2, label=[r'$\chi^2$'], ax=ax)

@@ -4,12 +4,16 @@ import matplotlib
 matplotlib.use('agg')
 
 from io import BytesIO
+from types import SimpleNamespace
 
 from PIL import Image, ImageFilter
 import matplotlib.pyplot as plt
+import numpy as np
 import pytest
 
 from validphys.api import API
+from validphys.dataplots import plot_datasets_chi2, plot_datasets_chi2_spider
+from validphys.results import Chi2Data
 from validphys.tests.conftest import DATA, PDF, THEORYID
 
 BLUR_RADIUS = 1.5
@@ -141,3 +145,25 @@ def test_plot_xq2_custom():
         marker_by=marker_by,
         metadata_group=metadata_group,
     )
+
+
+@pytest.mark.parametrize("plot", [plot_datasets_chi2, plot_datasets_chi2_spider])
+def test_plot_datasets_chi2_all_groups(plot):
+    """The plots show the chi2 of every dataset in every group"""
+    groups_data = [
+        [SimpleNamespace(name=name) for name in names]
+        for names in (["ds1", "ds2", "ds3"], ["ds4", "ds5"])
+    ]
+    groups_each_dataset_chi2 = [
+        [Chi2Data(None, central, 10) for central in values] for values in ([10, 20, 30], [40, 50])
+    ]
+    fig = plot(groups_data, groups_each_dataset_chi2)
+    (ax,) = fig.axes
+    labels = [t.get_text() for t in ax.get_xticklabels()]
+    if plot is plot_datasets_chi2:
+        values = [bar.get_height() for bar in ax.patches]
+    else:
+        values = list(ax.lines[0].get_ydata())[:5]
+    plt.close(fig)
+    assert labels == ["ds1", "ds2", "ds3", "ds4", "ds5"]
+    np.testing.assert_allclose(values, [1, 2, 3, 4, 5])
