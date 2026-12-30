@@ -446,8 +446,8 @@ def setupfit_fitting_covmat(dataset_inputs_fitting_covmat, diagonal_basis=True):
         np.testing.assert_allclose(
             covmat,
             rec_covmat,
-            rtol=1.0,
-            atol=1e-4,
+            rtol=1e-4,
+            atol=1e-5,
             err_msg="Diagonalisation failed to reproduce original covmat",
         )
 
