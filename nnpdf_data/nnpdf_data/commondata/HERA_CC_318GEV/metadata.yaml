@@ -70,9 +70,6 @@ implemented_observables:
       - uncertainties_EM-SIGMA.yaml
       data_central:
       - data_EM-SIGMA.yaml
-      theory:
-        FK_tables:
-        - - HERA_CC_318GEV_EM_SIGMA
   data_central: data_EM-SIGMARED.yaml
   ported_from: HERACOMBCCEM
 - observable_name: EP-SIGMARED
@@ -132,8 +129,5 @@ implemented_observables:
       - uncertainties_EP-SIGMA.yaml
       data_central:
       - data_EP-SIGMA.yaml
-      theory:
-        FK_tables:
-        - - HERA_CC_318GEV_EP_SIGMA
   data_central: data_EP-SIGMARED.yaml
   ported_from: HERACOMBCCEP
