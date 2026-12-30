@@ -68,8 +68,7 @@ implemented_observables:
     MW_dependent:
       data_uncertainties:
       - uncertainties_EM-SIGMA.yaml
-      data_central:
-      - data_EM-SIGMA.yaml
+      data_central: data_EM-SIGMA.yaml
   data_central: data_EM-SIGMARED.yaml
   ported_from: HERACOMBCCEM
 - observable_name: EP-SIGMARED
@@ -127,7 +126,6 @@ implemented_observables:
     MW_dependent:
       data_uncertainties:
       - uncertainties_EP-SIGMA.yaml
-      data_central:
-      - data_EP-SIGMA.yaml
+      data_central: data_EP-SIGMA.yaml
   data_central: data_EP-SIGMARED.yaml
   ported_from: HERACOMBCCEP
